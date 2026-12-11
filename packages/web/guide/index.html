@@ -1,0 +1,162 @@
+<!doctype html>
+<!-- The demo guide: a plain page of the demo build (vite build --mode demo), served at /guide. It is written for someone who
+     was sent the link, in everyday words: what the test checks, where the product stands, and the waves still to come
+     (keep the waves in step with docs/ROADMAP.md). It has no script of its own except the theme switch. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#101c2e">
+<meta name="robots" content="noindex">
+<meta name="description" content="What the LedgeFast test checks, where the product stands today, and what each production wave adds.">
+<title>LedgeFast demo guide · Zivward</title>
+<link rel="stylesheet" href="/src/styles.css">
+<script>
+  /* Same theme rule as the app (index.html): the saved choice, else the system's, applied before the first paint. */
+  try {
+    var saved = localStorage.getItem('ledgerfast.theme');
+    document.documentElement.dataset.theme = saved === 'dark' || saved === 'light' ? saved
+      : (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+  } catch (e) { document.documentElement.dataset.theme = 'light'; }
+  document.querySelector('meta[name="theme-color"]').content = document.documentElement.dataset.theme === 'dark' ? '#0b111b' : '#101c2e';
+</script>
+</head>
+<body>
+<a href="#main" class="skip">Skip to content</a>
+<header class="top">
+  <div class="top-inner">
+    <div class="brand">
+      <b class="logo" aria-hidden="true">L<span>.</span></b>
+      <span translate="no">LedgeFast <small>Tax review by Zivward</small></span>
+    </div>
+    <div class="top-meta">
+      <a class="theme" href="/">Open the demo</a>
+      <button class="theme" id="theme" type="button" aria-pressed="false">Dark mode</button>
+    </div>
+  </div>
+</header>
+
+<main id="main" class="wrap guide">
+  <p class="eyebrow">DEMO GUIDE</p>
+  <h1>About this test</h1>
+  <p class="lead">This test checks one thing: whether LedgeFast works out a company's tax figures correctly. You give it a trial balance, which is the list of every account in a company's books and its balance at year end. It works out the taxable income and the tax, shows how it got each number, and checks its own answer a second way.</p>
+  <p class="actions"><a class="primary link-button" href="/">Open the demo</a></p>
+
+  <section class="panel" aria-labelledby="today">
+    <h2 id="today">Where the product stands today</h2>
+    <p class="panel-copy">So far the work has gone into the engine, the part that does the calculating. There is no interface development yet. The screens you see in this demo are a plain test shell, built only so the engine's results can be seen and checked. They are not the product's design, and they will change.</p>
+    <p class="panel-copy">The companies are made up, the tax rate is a flat 21%, and nothing here is tax advice or a filing.</p>
+  </section>
+
+  <section class="panel" aria-labelledby="does">
+    <h2 id="does">What the test does</h2>
+    <ol>
+      <li><b>It reads the trial balance to the cent.</b> If anything does not add up, such as a total that is $1.00 off, it refuses the file and says why, instead of guessing.</li>
+      <li><b>It works out the tax.</b> It starts from the company's book income, applies the adjustments between book and tax, and arrives at taxable income and an illustrative tax.</li>
+      <li><b>It checks itself.</b> A second, separately written calculation must reach the same figures before the first is shown.</li>
+      <li><b>It fills in Form 1120.</b> Every account is matched to a line on the IRS corporate tax return. Each line opens to show the accounts behind it.</li>
+      <li><b>It lets you check it without trusting it.</b> You can download an Excel workbook that recalculates every figure by itself and says whether each one matches.</li>
+    </ol>
+  </section>
+
+  <section class="panel" aria-labelledby="steps">
+    <h2 id="steps">Try it in five minutes</h2>
+    <ol>
+      <li><b>Open the demo.</b> It starts with a sample company, Atlas Auto Parts.</li>
+      <li>Choose <b>Import a trial balance</b>, then <b>Use the Harbor Lane sample</b>. The screen reads 48 accounts and says the independent recheck matched. Choose <b>Create snapshot</b>.</li>
+      <li>On the review screen, taxable income is <b>$698,569.50</b> and the illustrative federal tax is <b>$146,699.60</b>. The calculation trail shows how each figure was reached.</li>
+      <li>Choose <b>Map accounts</b>, then <b>Use suggestions</b> and <b>Save mapping</b>. Open Form 1120: line 28 is <b>$698,569.50</b>.</li>
+      <li>Choose <b>Download reconciliation (Excel)</b> and open the file in Excel. The last row reads <b>ALL MATCH</b>.</li>
+    </ol>
+    <h3>Files to try</h3>
+    <p class="panel-copy">The sample button loads the first one for you. You can download any of them and import it like your own file.</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th scope="col">File</th><th scope="col">What it is</th><th scope="col">What you should see</th></tr></thead>
+        <tbody>
+          <tr><th scope="row"><a class="row-link" href="/Harbor-Lane-Supply-TB-2025.csv">Harbor-Lane-Supply-TB-2025.csv</a></th><td>A trial balance as an accounting program exports it</td><td>48 accounts read</td></tr>
+          <tr><th scope="row"><a class="row-link" href="/Harbor-Lane-Supply-TB-2025.xlsx">Harbor-Lane-Supply-TB-2025.xlsx</a></th><td>The same books as an Excel workbook</td><td>The same figures</td></tr>
+          <tr><th scope="row"><a class="row-link" href="/refuse-1-unbalanced.csv">refuse-1-unbalanced.csv</a></th><td>Rent is one cent too high</td><td>Refused</td></tr>
+          <tr><th scope="row"><a class="row-link" href="/refuse-2-three-decimals.csv">refuse-2-three-decimals.csv</a></th><td>An amount written with three decimals</td><td>Refused</td></tr>
+          <tr><th scope="row"><a class="row-link" href="/refuse-3-wrong-total.csv">refuse-3-wrong-total.csv</a></th><td>The total row is $1.00 off</td><td>Refused</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <h3>Good to know</h3>
+    <ul>
+      <li><b>Your data stays in your browser.</b> Nothing is sent to a server and nobody else can see it. Another browser, another device or a private window starts empty. <b>Reset demo data</b>, under the header, deletes it on purpose.</li>
+      <li><b>Use one tab at a time.</b> A second tab waits and opens by itself when the first one closes.</li>
+      <li><b>The first visit downloads about 5 MB</b> and takes a few seconds to start. Later visits are quicker.</li>
+    </ul>
+  </section>
+
+  <section class="panel" aria-labelledby="waves">
+    <h2 id="waves">What each production wave adds</h2>
+    <p class="panel-copy">Status as of December 2026. The waves are in the order they will be built. Rough size: about five engineers and two tax accountants (CPAs) for 12 to 18 months to reach wave 5, a consolidated federal return filed electronically. Each state adds weeks to months. These are planning figures, not commitments, and no dates are fixed yet.</p>
+    <ol class="timeline">
+      <li class="done">
+        <h3>Wave 0 · The engine and its foundation <span class="badge">Done</span></h3>
+        <p>Exact-to-the-cent calculation with an independent recheck, saved versions, separate data for each customer and a permanent record of every change. Sign-in comes after this test, which runs with one local user.</p>
+      </li>
+      <li class="now">
+        <h3>Wave 1 · Books and account mapping <span class="badge now">In progress</span></h3>
+        <p>Matching every account in a trial balance to a tax return line, and remembering the matching for next year. The Form 1120 lines, the mapping and the form with its trail are working. Still to come: adjustments kept as workpapers with attachments, many companies and periods in one view, and a real customer's trial balance mapped completely.</p>
+      </li>
+      <li>
+        <h3>Wave 2 · The full federal return <span class="badge later">Next</span></h3>
+        <p>Form 1120 with its schedules and the common supporting forms, the rules for each tax year, and losses and credits carried forward. <b>Done when</b> accountant-written test returns match to the dollar, and a pilot customer's last filed return is reproduced exactly.</p>
+      </li>
+      <li>
+        <h3>Wave 3 · Groups of companies <span class="badge later">Later</span></h3>
+        <p>An ownership tree, the entries that cancel out between companies, and a column for each company. <b>Done when</b> a group of ten or more companies matches its filed return.</p>
+      </li>
+      <li>
+        <h3>Wave 4 · Review and output <span class="badge later">Later</span></h3>
+        <p>Preparer and reviewer roles, review notes, sign-off and lock, year-over-year comparison and print-ready forms. This is also when the designed user interface for preparers and reviewers is built alongside the features it shows. <b>Done when</b> a reviewer can trace any form line back to the trial-balance rows and the rule behind it.</p>
+      </li>
+      <li>
+        <h3>Wave 5 · Filing with the IRS <span class="badge later">Later</span></h3>
+        <p>Electronic filing, the IRS's own checks, and its yearly test. <b>Done when</b> the IRS test passes for Form 1120 and the extension form, and a first live filing goes through.</p>
+      </li>
+      <li>
+        <h3>Wave 6 · States <span class="badge later">Later</span></h3>
+        <p>One state at a time, in the order customers ask for them: where a company owes tax, how income is split between states, and each state's own return and filing. <b>Done when</b>, for each state, accountant-written test cases pass and a customer's filed return is reproduced.</p>
+      </li>
+      <li>
+        <h3>Wave 7 · Further down the road <span class="badge later">Later</span></h3>
+        <p>Tax accounting for financial statements, fixed assets, international forms, the global minimum tax and connections to accounting systems.</p>
+      </li>
+    </ol>
+    <h3>Running alongside every wave</h3>
+    <ul>
+      <li><b>Yearly tax updates.</b> Tax law and IRS forms change every year, so the rules are re-released each year.</li>
+      <li><b>Proof of accuracy.</b> Every rule cites the form and instruction line it follows and has accountant-written test cases. Pilot customers run LedgeFast next to their current software for a full season first.</li>
+      <li><b>Security.</b> An independent security audit (SOC 2), penetration tests, encryption and backups.</li>
+      <li><b>An AI assistant, after wave 4.</b> It can prepare drafts from reviewed, saved figures. It cannot change figures on its own.</li>
+      <li><b>Speed.</b> Every edit is timed from click to result, with thousands of people using it at once.</li>
+    </ul>
+  </section>
+
+  <p class="guide-more">For developers: the demo runs the same code as the local version. The source is on <a class="text-link" href="https://github.com/AnderMagri/Zivward">GitHub</a>, with a note on <a class="text-link" href="https://github.com/AnderMagri/Zivward/blob/main/docs/DEMO.md">how the demo works</a>, the <a class="text-link" href="https://github.com/AnderMagri/Zivward/blob/main/docs/ROADMAP.md">full roadmap</a> and a <a class="text-link" href="https://github.com/AnderMagri/Zivward/blob/main/test-files/README.md">guide to the test files</a> with every expected figure and its arithmetic.</p>
+</main>
+
+<footer class="wrap">LedgeFast <span aria-hidden="true">·</span> An illustrative flat-rate model (21%). Not tax advice or a filing.</footer>
+
+<script>
+  /* The theme switch, as in the app's header (src/TopBar.tsx). */
+  (function () {
+    var button = document.getElementById('theme');
+    var root = document.documentElement;
+    button.setAttribute('aria-pressed', String(root.dataset.theme === 'dark'));
+    button.addEventListener('click', function () {
+      var next = root.dataset.theme === 'dark' ? 'light' : 'dark';
+      root.dataset.theme = next;
+      button.setAttribute('aria-pressed', String(next === 'dark'));
+      document.querySelector('meta[name="theme-color"]').content = next === 'dark' ? '#0b111b' : '#101c2e';
+      try { localStorage.setItem('ledgerfast.theme', next); } catch (e) { /* storage can be unavailable; the choice still applies here */ }
+    });
+  })();
+</script>
+</body>
+</html>

@@ -4,7 +4,10 @@
   "installCommand": "npm ci",
   "buildCommand": "npm run build:demo",
   "outputDirectory": "packages/web/dist-demo",
-  "rewrites": [{ "source": "/(.*)", "destination": "/index.html" }],
+  "rewrites": [
+    { "source": "/guide", "destination": "/guide/index.html" },
+    { "source": "/(.*)", "destination": "/index.html" }
+  ],
   "headers": [
     {
       "source": "/(.*)",

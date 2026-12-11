@@ -138,3 +138,42 @@ test('demo: on a 375 px phone the notice and the reset fit without sideways scro
   assert.deepEqual(audit, { horizontalScroll: false, reset: 44 });
   await close(page);
 });
+
+test('demo: the guide opens from the notice; it says the screens are only a test shell, lists the waves, links to working files, and is readable in both themes and on a phone', async () => {
+  const page = await open();
+  await page.goto(`${site.base}/`);
+  await snapshots(page);
+  await Promise.all([page.waitForURL(/\/guide\/$/), page.getByRole('link', { name: 'What this test does' }).click()]);
+  await page.getByRole('heading', { level: 1, name: 'About this test' }).waitFor();
+
+  // What a reader is told: the engine is what is built; the screens are a plain test shell.
+  await page.getByText('There is no interface development yet.').waitFor();
+  assert.deepEqual(await page.locator('.timeline > li h3').evaluateAll((items) => items.map((h) => h.firstChild?.textContent?.trim())), [
+    'Wave 0 · The engine and its foundation',
+    'Wave 1 · Books and account mapping',
+    'Wave 2 · The full federal return',
+    'Wave 3 · Groups of companies',
+    'Wave 4 · Review and output',
+    'Wave 5 · Filing with the IRS',
+    'Wave 6 · States',
+    'Wave 7 · Further down the road',
+  ]);
+  assert.deepEqual(await page.locator('.timeline .badge').allTextContents(), ['Done', 'In progress', 'Next', 'Later', 'Later', 'Later', 'Later', 'Later']);
+  assert.equal(await page.locator('meta[name="robots"]').getAttribute('content'), 'noindex');
+
+  // Every file it links to downloads from the site itself.
+  const files = await page.locator('table a').evaluateAll((links) => links.map((a) => a.getAttribute('href')!));
+  assert.equal(files.length, 5);
+  for (const file of files) assert.equal((await page.request.get(`${site.base}${file}`)).status(), 200, file);
+
+  await assertContrast(page, 'guide');
+  await Promise.all([page.waitForURL(`${site.base}/`), page.getByRole('link', { name: 'Open the demo' }).first().click()]);
+  await snapshots(page);
+  await close(page);
+
+  const phone = await open({ viewport: { width: 375, height: 812 }, isMobile: true, hasTouch: true });
+  await phone.goto(`${site.base}/guide/`);
+  await phone.getByRole('heading', { level: 1, name: 'About this test' }).waitFor();
+  assert.equal(await phone.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth), false, 'no sideways scrolling');
+  await close(phone);
+});

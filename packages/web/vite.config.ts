@@ -49,6 +49,14 @@ export default defineConfig(({ mode }) => {
     optimizeDeps: { exclude: ['@electric-sql/pglite'] },
     server: { host: '127.0.0.1', port: PORT, strictPort: true, ...proxy },
     preview: { host: '127.0.0.1', port: 4173, strictPort: true, ...proxy },
-    build: { target: 'es2022', sourcemap: true, outDir: demo ? 'dist-demo' : 'dist' },
+    build: {
+      target: 'es2022',
+      sourcemap: true,
+      outDir: demo ? 'dist-demo' : 'dist',
+      // The demo site has a second page, the guide (guide/index.html, at /guide). The normal build has only the app.
+      ...(demo
+        ? { rolldownOptions: { input: { index: fileURLToPath(new URL('./index.html', import.meta.url)), guide: fileURLToPath(new URL('./guide/index.html', import.meta.url)) } } }
+        : {}),
+    },
   };
 });

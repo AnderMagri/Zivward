@@ -22,7 +22,7 @@ See [the Form 1120 mapping guide](docs/FORM-1120-MAPPING.md). [`test-files/`](te
 
 ## Try the demo in a browser
 
-The same app also runs as a static website, for example on Vercel. The API and PostgreSQL run inside the visitor's browser, and the data stays in that browser. There is no login. A **Use the Harbor Lane sample** button imports the sample in one click. Run `npm run build:demo` to build it. See [the demo guide](docs/DEMO.md) for the limits and how to publish it.
+The same app also runs as a static website, for example on Vercel. The API and PostgreSQL run inside the visitor's browser, and the data stays in that browser. There is no login. A **Use the Harbor Lane sample** button imports the sample in one click, and a plain-language guide page at `/guide` explains what the test does and what each production wave adds. Run `npm run build:demo` to build it. See [the demo guide](docs/DEMO.md) for the limits and how to publish it.
 
 ## Open the prototype
 

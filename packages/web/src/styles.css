@@ -260,6 +260,28 @@ th.left { text-align: left; }
 .source-kind { font-weight: 700; color: var(--highlight); }
 .form-view h2:focus { outline: none; }
 
+/* The demo guide (guide/index.html, demo build only): an explanation page, with the waves still to come as a timeline. */
+a.theme { display: inline-flex; align-items: center; text-decoration: none; }
+.guide { max-width: 820px; padding-bottom: 12px; }
+.guide h1 { font-size: clamp(30px, 5vw, 44px); line-height: 1.08; letter-spacing: -.05em; margin: 6px 0 12px; color: var(--ink); }
+.guide .lead { color: var(--soft-ink); font-size: 16px; line-height: 1.6; margin: 0 0 4px; }
+.guide .panel h2 { margin: 0 0 8px; font-size: 21px; letter-spacing: -.03em; }
+.guide .panel h3 { margin: 18px 0 4px; font-size: 14px; }
+.guide .panel p { margin: 0 0 10px; }
+.guide ol, .guide ul { padding-left: 22px; margin: 8px 0 0; }
+.guide li { padding: 4px 0; font-size: 14px; line-height: 1.6; color: var(--soft-ink); }
+.guide-more { color: var(--muted); font-size: 13px; line-height: 1.6; margin: 4px 0 0; }
+.badge.later { background: var(--tint); color: var(--soft-ink); }
+.badge.now { background: var(--focal); color: var(--focal-ink); }
+.guide .timeline { list-style: none; margin: 14px 0 0; padding: 0 0 0 7px; border-left: 2px solid var(--line); }
+.guide .timeline li { position: relative; padding: 0 0 18px 22px; }
+.guide .timeline li:last-child { padding-bottom: 4px; }
+.guide .timeline li::before { content: ""; position: absolute; left: -9px; top: 4px; width: 12px; height: 12px; border-radius: 100%; background: var(--paper); border: 2px solid var(--field-line); }
+.guide .timeline li.done::before { background: var(--ok-dot); border-color: var(--ok-dot); }
+.guide .timeline li.now::before { background: var(--pending-dot); border-color: var(--pending-dot); }
+.guide .timeline h3 { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 0 0 4px; font-size: 15px; color: var(--ink); }
+.guide .timeline p { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.6; }
+
 @media (max-width: 760px) {
   .wrap, .top-inner { padding-inline: 18px; }
   .wrap { padding-top: 22px; }
