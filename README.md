@@ -53,8 +53,25 @@ Assumed inputs also include a $1.4M book depreciation add-back and $150,000 of n
 
 ## Repository layout
 
-- `docs/`: pilot, product, multistate and review notes.
-- `ledgerfast/`: prototype source, synthetic data and tests.
+- `docs/`: pilot, product, multistate and review notes, and [the roadmap](docs/ROADMAP.md) to a professional tool.
+- `ledgerfast/`: the browser prototype, synthetic data and tests. Dependency-free; it stays as the reference demo.
+- `packages/engine/`: the production calculation engine in TypeScript (Phase 0), with `bigint` cents, the independent recheck, revisions and a parity test against the prototype. See [its README](packages/engine/README.md).
+
+Production work (Phase 0) needs Node.js 22.18 or later. From the repository root:
+
+```bash
+npm install
+```
+
+```bash
+npm test
+```
+
+```bash
+npm run typecheck
+```
+
+`npm install` adds only development tools (TypeScript and Node type definitions); the engine itself has no runtime dependencies. `npm run test:prototype` runs the prototype suite.
 
 ## Source files (`ledgerfast/`)
 

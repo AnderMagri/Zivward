@@ -1,0 +1,26 @@
+/*
+ * @zivward/engine: deterministic integer-cent calculations with an independent recheck.
+ * Pure TypeScript with no I/O and no Node or browser APIs, so the API server and the browser run the same code.
+ * The tax model is still the prototype's placeholder (three adjustments, one flat rate): not for filing.
+ */
+export const ENGINE_VERSION = '0.1.0';
+
+export {
+  createBook,
+  isVerified,
+  FIGURE_NAMES,
+  type Account,
+  type AccountKind,
+  type Adjustment,
+  type Book,
+  type BookInput,
+  type FigureName,
+  type Figures,
+  type LedgerRow,
+  type Result,
+  type Verification,
+} from './book.ts';
+export { EngineError, type EngineErrorCode } from './errors.ts';
+export { formatUSD, parseUSD, assertCents, MAX_INPUT_CENTS, MAX_STORABLE_CENTS, type Cents } from './money.ts';
+export { recheck, type Recomputed, type SourceRow } from './recheck.ts';
+export { taxAtRate } from './tax.ts';

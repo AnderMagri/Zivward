@@ -1,0 +1,14 @@
+{
+  "name": "@zivward/engine",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Deterministic integer-cent tax engine with an independent recheck. Pure TypeScript: no I/O, no Node or browser APIs.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "node --test \"test/**/*.test.ts\"",
+    "bench": "node bench.ts"
+  }
+}
