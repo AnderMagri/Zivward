@@ -1,11 +1,13 @@
 /* Browser tests of Phase 1, Form 1120 mapping, with the Harbor Lane sample (test-files/): import it, map every account
    with the suggestions, save, and compare the form with the values worked out by hand (packages/engine/test/
-   form1120.test.ts). Then a conflict between two tabs, the mapping carried to the next period, both themes and phones.
+   form1120.test.ts), and check the reconciliation workbook's form lines as Excel computes them. Then a conflict between two tabs, the mapping carried to the next period, both themes and phones.
    See harness.ts for the set-up. Run from the repository root: npm run test:e2e */
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { after, before, test } from 'node:test';
 import type { Page } from 'playwright';
+import { FORM_LINES } from '@zivward/engine';
+import { evaluator, openInExcel } from '../test/excel.ts';
 import { announced, assertContrast, close, local, PHONES, phoneAudit, startStack, tax, text, type Stack } from './harness.ts';
 
 let stack: Stack;
@@ -89,6 +91,21 @@ test('Harbor Lane: an unmapped company is blocked; suggestions map all 48 accoun
     ['6300 Depreciation expense$143,782.33', 'Adjustment Book depreciation added back−$152,182.33', 'Adjustment Tax depreciation deducted$219,806.37'],
   );
   await assertContrast(page, 'form with an open trace');
+
+  // The reconciliation workbook from the form: Excel recomputes every line from the accounts, and all of them match.
+  const [download] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Download reconciliation (Excel)' }).click()]);
+  assert.equal(download.suggestedFilename(), 'LedgeFast-reconciliation-Harbor-Lane-Supply-Co-test-2025-12-31-rev0-map1.xlsx');
+  const sheet = openInExcel((await readFile((await download.path())!)).buffer as ArrayBuffer);
+  const value = evaluator(sheet);
+  const row = (label: string) => Object.entries(sheet).find(([address, cell]) => /^A\d+$/.test(address) && cell?.v === label)![0].slice(1);
+  const checks = Object.entries(sheet).filter(([address, cell]) => address.startsWith('D') && cell?.f?.startsWith('IF(B'));
+  assert.equal(checks.length, 6 + FORM_LINES.length, 'six figures and every Form 1120 line');
+  for (const [address] of checks) assert.equal(value(address), 'MATCH', `${address}: ${String(sheet[`A${address.slice(1)}`]?.v)}`);
+  assert.equal(value(`B${row('Line 28')}`), 69_856_950);
+  assert.equal(value(`B${row('Sch. L line 15')}`), 410_250_807);
+  assert.equal(value(`B${row('Line 28 equals taxable income')}`), 'MATCH');
+  assert.equal(value(`B${row('Schedule L balances')}`), 'BALANCED');
+  assert.equal(value(`B${row('All figures and form lines')}`), 'ALL MATCH');
   await close(page);
 });
 

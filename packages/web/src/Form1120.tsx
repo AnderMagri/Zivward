@@ -3,7 +3,8 @@
    mapping revision being edited (If-Match) and carries an idempotency key, as adjustment edits do. Amounts appear
    only when every account has a line and the three checks pass. */
 import { useEffect, useMemo, useRef, useState, useTransition } from 'react';
-import { ApiError, request, type FormLineInfo, type FormLineView, type FormView, type MappedAccount, type MappingSaved, type MappingView } from './api.ts';
+import { ApiError, request, type FormLineInfo, type FormLineView, type FormView, type MappedAccount, type MappingSaved, type MappingView, type Snapshot } from './api.ts';
+import { DownloadReconciliation } from './Download.tsx';
 import { canEdit, formatPeriod } from './format.ts';
 import { lineName, optionGroups, pendingChanges, shownLine, withSuggestions, type Draft } from './mapping.ts';
 import { Link, snapshotPath } from './router.tsx';
@@ -16,6 +17,8 @@ export function Form1120({ snapshotId }: { readonly snapshotId: string }) {
   // Started together, so they load in parallel.
   const mapping = useSessionApi<MappingView>(`${base}/mapping`);
   const form = useSessionApi<FormView>(`${base}/form`);
+  // For the reconciliation workbook, which recomputes the figures as well as the form lines.
+  const snapshot = useSessionApi<Snapshot>(base);
   const [announcement, setAnnouncement] = useState('');
   const title = mapping.state.status === 'ready' ? `Form 1120 · ${mapping.state.data.companyName}` : 'Form 1120';
   const heading = useScreen(title, mapping.state.status === 'ready');
@@ -28,6 +31,7 @@ export function Form1120({ snapshotId }: { readonly snapshotId: string }) {
     // Show what the server returned at once; the form reloads behind it.
     mapping.replace(() => result);
     form.reload();
+    snapshot.reload();
     const what = result.outcome === 'replayed' ? 'Already saved earlier' : result.outcome === 'unchanged' ? 'Nothing to change' : 'Saved';
     setAnnouncement(`${what}: mapping revision ${result.savedRevision}.`);
   }
@@ -72,7 +76,9 @@ export function Form1120({ snapshotId }: { readonly snapshotId: string }) {
         mapping.reload();
         form.reload();
       }} />
-      {form.state.status === 'ready' && form.state.data.ready ? <FormLines form={form.state.data} /> : null}
+      {form.state.status === 'ready' && form.state.data.ready ? (
+        <FormLines form={form.state.data} snapshot={snapshot.state.status === 'ready' ? snapshot.state.data : null} accounts={view.accounts} />
+      ) : null}
     </>
   );
 }
@@ -394,7 +400,14 @@ const SCHEDULES = [
   { schedule: 'Schedule M-2', title: 'Schedule M-2: unappropriated retained earnings', note: 'Line 2 is net income per books; line 8 carries to Schedule L line 25.' },
 ] as const;
 
-function FormLines({ form }: { readonly form: FormView }) {
+interface FormLinesProps {
+  readonly form: FormView;
+  /** Null while loading; the download waits for it. */
+  readonly snapshot: Snapshot | null;
+  readonly accounts: readonly MappedAccount[];
+}
+
+function FormLines({ form, snapshot, accounts }: FormLinesProps) {
   return (
     <section className="panel form-view" aria-labelledby="form-title">
       <div className="panel-head">
@@ -404,9 +417,15 @@ function FormLines({ form }: { readonly form: FormView }) {
             {form.catalog.form} ({form.catalog.taxYear})
           </h2>
         </div>
-        <span className="badge">Mapping revision {form.mappingRevision}</span>
+        <div className="head-actions">
+          <span className="badge">Mapping revision {form.mappingRevision}</span>
+          {snapshot !== null && snapshot.verified ? <DownloadReconciliation snapshot={snapshot} accounts={accounts} form={form} /> : null}
+        </div>
       </div>
-      <p className="panel-copy">Open a line to see the accounts and adjustments behind it. Adjustments from the bridge go to lines 20 and 26.</p>
+      <p className="panel-copy">
+        Open a line to see the accounts and adjustments behind it. Adjustments from the bridge go to lines 20 and 26. The reconciliation workbook has every
+        line recomputed by Excel from the accounts.
+      </p>
       {SCHEDULES.map(({ schedule, title, note }) => (
         <div key={schedule} className="schedule">
           <h3>{title}</h3>

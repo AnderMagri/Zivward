@@ -30,12 +30,12 @@ This starts the API (http://127.0.0.1:8787) and this interface (http://127.0.0.1
   - the append-only audit log, with the editor's name and any agent;
   - the audit replay (reviewers and admins);
   - the trial balance from the source rows, with each account's debit or credit;
-  - **Download reconciliation (Excel)**: a workbook in which Excel recomputes every figure from the accounts and marks it MATCH or DIFFERENT. See [the accuracy test guide](../../docs/ACCURACY-TEST.md).
+  - **Download reconciliation (Excel)**: a workbook in which Excel recomputes every figure from the accounts and marks it MATCH or DIFFERENT. Once the Form 1120 is ready, every form line too. See [the accuracy test guide](../../docs/ACCURACY-TEST.md).
   - the Form 1120 mapping status, with a link to the mapping.
 - **Form 1120** (`/snapshots/:id/form`):
   - the status: blocked, with what blocks it, or ready, with the three checks and any lines for review;
   - the mapping: a form line for each account, offering only the lines that take its kind, with the suggested line. **Use suggestions** fills the accounts without a line. **Save mapping** sends the changes with the mapping revision and an idempotency key. A conflict keeps the unsaved choices and offers to load the latest mapping. Viewers and reviewers read it only;
-  - the form, once ready: page 1, Schedule L and Schedule M-2, each line with its accounts and adjustments. See [the Form 1120 mapping guide](../../docs/FORM-1120-MAPPING.md).
+  - the form, once ready: page 1, Schedule L and Schedule M-2, each line with its accounts and adjustments, and the reconciliation workbook with every line. See [the Form 1120 mapping guide](../../docs/FORM-1120-MAPPING.md).
 
 ## How it behaves
 
@@ -59,7 +59,8 @@ This starts the API (http://127.0.0.1:8787) and this interface (http://127.0.0.1
 - `src/format.ts`: amounts, rates, dates and the check state. It is pure, so Node tests it directly.
 - `src/mapping.ts`: unsaved mapping choices, suggestions and the line lists per kind of account. Also pure.
 - `src/sheet.ts`: from a chosen file to the reader's cell grid; checks an `.xlsx` container (no macros, no encryption, size limits) before SheetJS opens it.
-- `src/reconcile.ts`: the reconciliation workbook (cells and formulas), pure apart from the SheetJS writer passed in.
+- `src/reconcile.ts`: the reconciliation workbook (cells and formulas), with the Form 1120 lines when the form is ready; pure apart from the SheetJS writer passed in.
+- `src/Download.tsx`: the download button on the review and form screens.
 - `src/App.tsx`, `src/Start.tsx`, `src/SnapshotList.tsx`, `src/Import.tsx`, `src/Review.tsx`, `src/Bridge.tsx`, `src/Form1120.tsx`: the screens.
 - `src/styles.css`: the prototype's design tokens and layout, ported.
 
@@ -68,7 +69,7 @@ This starts the API (http://127.0.0.1:8787) and this interface (http://127.0.0.1
 `npm test` runs in Node:
 - the formatting, role, check-state and route tests;
 - the mapping helpers;
-- the reconciliation tests: the workbook calculated as Excel would, for Atlas and 500 random books;
+- the reconciliation tests: the workbook calculated as Excel would, for Atlas and 500 random books; the Form 1120 lines for Harbor Lane and 300 random books with random mappings;
 - the Excel reader on the Atlas workbook.
 
 `npm run test:e2e` runs the browser tests (`e2e/`) in headless Chromium through Playwright. They test the production build (`vite build`, then `vite preview`) against an in-process API on an in-memory database seeded with the local test firm (`e2e/harness.ts`).
@@ -85,6 +86,7 @@ This starts the API (http://127.0.0.1:8787) and this interface (http://127.0.0.1
 
 `form.test.ts` covers, with the Harbor Lane sample:
 - an unmapped company blocked, then all 48 accounts mapped with the suggestions, and every key line of the form equal to the hand-computed value, with the trace of line 20;
+- the downloaded workbook with all 73 form lines calculated to MATCH and ALL MATCH;
 - a stale save in a second tab: the conflict, the choices kept, and the save after loading the latest mapping;
 - the next period of the same company starting fully mapped;
 - contrast in light and dark, and phones at 375 and 320 px.

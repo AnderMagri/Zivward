@@ -74,7 +74,7 @@ Rough size: about 5 engineers and 2 tax CPAs for 12–18 months to reach a feder
 - [x] The mapping kept per company as append-only, numbered revisions. Saves need `If-Match` and `Idempotency-Key`, and record the user or agent. The next period of the same company starts from it.
 - [x] An unmapped account blocks the form. Three checks must pass before any amount is shown: book income, taxable income (line 28) and the Schedule L balance.
 - [x] The form with the accounts and adjustments behind each line. Mapping and form screens; browser tests with the Harbor Lane sample. See [the guide](FORM-1120-MAPPING.md).
-- [ ] The form lines in the reconciliation workbook, so Excel proves each line total.
+- [x] The form lines in the reconciliation workbook: Excel recomputes all 73 lines from the accounts (`SUMIF` on each account's line) and marks each MATCH or DIFFERENT.
 - [ ] Adjustments as workpapers with attachments; real Schedule M-1 lines in place of the three fixed bridge lines.
 - [ ] Many entities and periods per company in one view.
 - [ ] A real, anonymized trial balance mapped completely (the Phase 1 "done when").

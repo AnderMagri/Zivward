@@ -108,6 +108,8 @@ On the saved snapshot, **Federal form mapping** says "0 of 48 accounts have a li
 | Schedule M-2, line 2 | $754,422.35 (book income) |
 | Schedule M-2, line 8, and Schedule L, line 25 | $2,261,315.24 ($1,656,892.89 + $754,422.35 − $150,000 dividends) |
 
+Choose **Download reconciliation (Excel)** beside the form and open the file in Excel. Column G shows each account's form line. The third table recomputes all 73 form lines: every row says **MATCH**, "Line 28 equals taxable income" says **MATCH**, "Schedule L balances" says **BALANCED**, and the last line says **ALL MATCH**.
+
 Then import the CSV again, choose **Harbor Lane Supply Co. (test)** in the Company list and a later period end. Its Form 1120 mapping opens with all 48 accounts already mapped. See [the Form 1120 mapping guide](../docs/FORM-1120-MAPPING.md).
 
 ## 7. Files that must be refused

@@ -14,7 +14,7 @@ export const X = context.XLSX!;
 export type Value = number | string | boolean | Value[];
 export type Sheet = Record<string, { f?: string; v?: unknown } | undefined>;
 
-/** Evaluates the formulas this workbook uses: + − * /, comparisons, IF, ROUND, SUM, AND, cell references, ranges. */
+/** Evaluates the formulas this workbook uses: + − * /, comparisons, IF, ROUND, SUM, SUMIF, AND, cell references, ranges. */
 export function evaluator(sheet: Sheet) {
   const memo = new Map<string, Value>();
   const cell = (ref: string): Value => {
@@ -87,6 +87,16 @@ export function evaluator(sheet: Sheet) {
         if (t === 'IF') return args[0] ? args[1]! : args[2]!;
         if (t === 'SUM') return flat(args).reduce((a, b) => a + b, 0);
         if (t === 'AND') return args.every(Boolean);
+        if (t === 'SUMIF') {
+          // Text criteria only, matched as Excel does: whole cell, ignoring case. Wildcards and leading comparison
+          // operators would change the meaning in Excel, so the workbook must not produce them.
+          const [keys, criteria, values] = args as [Value[], Value, Value[]];
+          assert.equal(typeof criteria, 'string', `SUMIF criteria in ${source}`);
+          assert.doesNotMatch(criteria as string, /[*?~]|^[<>=]/, `SUMIF criteria ${String(criteria)} would be read as a pattern`);
+          assert.equal(keys.length, values.length, `SUMIF ranges in ${source}`);
+          const want = (criteria as string).toLowerCase();
+          return keys.reduce<number>((total, key, i) => (typeof key === 'string' && key.toLowerCase() === want ? total + (values[i] as number) : total), 0);
+        }
         if (t === 'ROUND') {
           const [x, digits] = args as [number, number];
           const f = 10 ** digits;

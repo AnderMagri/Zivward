@@ -4,9 +4,9 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { createBook, formatUSD, netCents, parseCsv, readTrialBalance, toBook, type AccountKind, type Cents, type TrialBalance } from '@zivward/engine';
-import type { AccountTotal, Snapshot } from '../src/api.ts';
-import { NOT_CALCULATED, reconciliation, reconciliationWorkbook, sides } from '../src/reconcile.ts';
+import { buildForm, createBook, FORM_1120_2025, FORM_LINES, formatUSD, linesFor, netCents, parseCsv, readTrialBalance, suggestLine, toBook, type AccountKind, type Cents, type TrialBalance } from '@zivward/engine';
+import type { AccountTotal, FormView, Snapshot } from '../src/api.ts';
+import { countsAs, NOT_CALCULATED, reconciliation, reconciliationFileName, reconciliationWorkbook, sides } from '../src/reconcile.ts';
 import { checkXlsxContainer, FileProblem, openWorkbook } from '../src/sheet.ts';
 import { evaluator, openInExcel, X } from './excel.ts';
 
@@ -119,4 +119,136 @@ test('Excel reader: the Atlas workbook reads to the same trial balance as the At
 test('Excel reader refuses files that are not plain workbooks', () => {
   assert.throws(() => checkXlsxContainer(new TextEncoder().encode('account,debit,credit\n1,2,3\n'.repeat(3))), FileProblem);
   assert.throws(() => checkXlsxContainer(new Uint8Array(10)), /no larger than 8 MB/);
+});
+
+// ------------------------------------------------------------------------------------------------ Form 1120 lines
+
+/** The form as the API returns it (GET /v1/snapshots/:id/form), built by the engine for the same books. */
+function formViewFrom(
+  accounts: readonly { id: string; name: string; kind: AccountKind; cents: Cents }[],
+  adjustments: readonly { id: string; label: string; cents: Cents }[],
+  mapping: ReadonlyMap<string, string>,
+  figures: { bookIncome: Cents; taxableIncome: Cents },
+  snapshotRevision = 2,
+): FormView {
+  const form = buildForm({ accounts, adjustments, mapping, bookIncome: figures.bookIncome, taxableIncome: figures.taxableIncome });
+  const money = (c: Cents | null) => (c === null ? null : String(c));
+  return {
+    catalog: FORM_1120_2025, snapshotId: 'snapshot-1', snapshotRevision, mappingRevision: 3, verified: true,
+    complete: form.complete, ready: form.ready, accounts: accounts.length, unmapped: form.unmapped, problems: form.problems,
+    checks: form.checks, warnings: form.warnings,
+    lines: form.lines.map((l) => ({
+      id: l.line.id, schedule: l.line.schedule, line: l.line.line, label: l.line.label, part: l.line.part, accepts: l.line.accepts, less: l.line.less,
+      formula: l.formula, cents: money(l.cents), display: l.cents === null ? null : formatUSD(l.cents),
+      sources: l.sources.map((s) => ({ kind: s.kind, id: s.id, label: s.label, cents: String(s.cents), display: formatUSD(s.cents) })),
+    })),
+  };
+}
+
+function harborLane() {
+  const read = readTrialBalance(parseCsv(readFileSync(new URL('../../../test-files/Harbor-Lane-Supply-TB-2025.csv', import.meta.url), 'utf8')));
+  assert.ok(read.ok);
+  const accounts = read.trialBalance.accounts.map((a) => ({ id: a.id, name: a.name, kind: a.kind!, typeText: a.typeText, cents: netCents(a.kind!, a.debit, a.credit) }));
+  const adjustments = [
+    { id: 'book-dep', label: 'Book depreciation added back', cents: 15_218_233n },
+    { id: 'tax-dep', label: 'Tax depreciation deducted', cents: -21_980_637n },
+    { id: 'non-deduct', label: 'Nondeductible expenses added back', cents: 1_177_119n },
+  ];
+  const mapping = new Map(accounts.map((a) => [a.id, suggestLine(a)!] as const));
+  return { accounts, adjustments, mapping };
+}
+
+test('Harbor Lane: with the form mapped, Excel recomputes every Form 1120 line from the accounts and all of them match', () => {
+  const { accounts, adjustments, mapping } = harborLane();
+  assert.equal(mapping.size, 48);
+  const { snapshot, totals, figures } = snapshotFrom(accounts, adjustments);
+  const form = formViewFrom(accounts, adjustments, mapping, figures);
+  assert.ok(form.ready);
+  const rec = reconciliation(snapshot, totals, 'now', form);
+  assert.ok(rec.form);
+  const sheet = openInExcel(reconciliationWorkbook(X, rec));
+  const rows = rec.form.lineRows;
+  assert.equal(Object.keys(rows).length, form.lines.length);
+  assert.equal(sheet[`B${rows['p1.28']}`]?.v, NOT_CALCULATED, 'nothing pretends to be calculated');
+  const value = evaluator(sheet);
+  for (const line of form.lines) assert.equal(value(`D${rows[line.id]}`), 'MATCH', `${line.id}: Excel ${String(value(`B${rows[line.id]}`))}, LedgeFast ${line.cents}`);
+  assert.equal(value(`B${rows['p1.28']}`), 69_856_950, 'line 28: $698,569.50');
+  assert.equal(value(`B${rows['p1.20']}`), sheet[`C${rows['p1.20']}`]?.v);
+  assert.equal(value(`B${rows['L.15']}`), 410_250_807, 'total assets: $4,102,508.07');
+  assert.equal(value(`B${rows['L.28']}`), 410_250_807);
+  assert.equal(value(`B${rec.form.taxableRow}`), 'MATCH');
+  assert.equal(value(`B${rec.form.balanceSheetRow}`), 'BALANCED');
+  assert.equal(value(`B${rec.verdictRow}`), 'ALL MATCH');
+  assert.equal(sheet[`A${rec.verdictRow}`]?.v, 'All figures and form lines');
+  // Each account shows its form line beside its debit and credit.
+  const accountRow = (id: string) => Object.entries(sheet).find(([ref, c]) => /^A\d+$/.test(ref) && c?.v === id)![0].slice(1);
+  const depreciation = accounts.find((a) => mapping.get(a.id) === 'p1.20')!;
+  assert.equal(sheet[`G${accountRow(depreciation.id)}`]?.v, 'Line 20');
+  assert.equal(sheet.B8?.v, 'Form 1120 (2025), mapping revision 3');
+  assert.equal(value('B7'), 'YES', 'B7, which the guides name, is still the calculation check');
+  assert.equal(reconciliationFileName(snapshot, rec), 'LedgeFast-reconciliation-Northwind-test-2025-12-31-rev2-map3.xlsx');
+});
+
+test('a form line that is off by one cent shows DIFFERENT, and the verdict says to check', () => {
+  const { accounts, adjustments, mapping } = harborLane();
+  const { snapshot, totals, figures } = snapshotFrom(accounts, adjustments);
+  const form = formViewFrom(accounts, adjustments, mapping, figures);
+  const wrong: FormView = { ...form, lines: form.lines.map((l) => (l.id === 'L.4' ? { ...l, cents: String(BigInt(l.cents!) + 1n) } : l)) };
+  const rec = reconciliation(snapshot, totals, 'now', wrong);
+  const value = evaluator(openInExcel(reconciliationWorkbook(X, rec)));
+  assert.equal(value(`D${rec.form!.lineRows['L.4']}`), 'DIFFERENT');
+  assert.equal(value(`D${rec.form!.lineRows['L.3']}`), 'MATCH');
+  assert.equal(value(`B${rec.verdictRow}`), 'CHECK THE ROWS ABOVE');
+});
+
+test('the form is left out unless it is ready, verified and of the revision downloaded', () => {
+  const { accounts, adjustments, mapping } = harborLane();
+  const { snapshot, totals, figures } = snapshotFrom(accounts, adjustments);
+  const partial = new Map([...mapping].slice(1));
+  const cases: [string, FormView | null][] = [
+    ['no form loaded', null],
+    ['an account without a line', formViewFrom(accounts, adjustments, partial, figures)],
+    ['an older revision', formViewFrom(accounts, adjustments, mapping, figures, 1)],
+    ['figures not verified', { ...formViewFrom(accounts, adjustments, mapping, figures), verified: false }],
+  ];
+  for (const [why, form] of cases) {
+    const rec = reconciliation(snapshot, totals, 'now', form);
+    assert.equal(rec.form, null, why);
+    const sheet = openInExcel(reconciliationWorkbook(X, rec));
+    assert.match(String(sheet.B8?.v), /^Not included/, why);
+    assert.equal(evaluator(sheet)(`B${rec.verdictRow}`), 'ALL MATCH', `${why}: the figures still reconcile`);
+    assert.equal(reconciliationFileName(snapshot, rec), 'LedgeFast-reconciliation-Northwind-test-2025-12-31-rev2.xlsx');
+  }
+});
+
+test('300 random books, randomly mapped: Excel’s form lines agree with the engine’s every time', () => {
+  let seed = 7;
+  const random = () => ((seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31);
+  for (let n = 0; n < 300; n += 1) {
+    const accounts = Array.from({ length: 1 + Math.floor(random() * 40) }, (_, i) => ({
+      id: String(1000 + i),
+      name: `Account ${i}`,
+      kind: (['revenue', 'expense', 'balance'] as const)[Math.floor(random() * 3)]!,
+      cents: BigInt(Math.floor(random() * 2e11)) - (random() < 0.15 ? 10n ** 11n : 0n),
+    }));
+    const debits = accounts.reduce((sum, a) => sum + (a.kind === 'revenue' ? -a.cents : a.cents), 0n);
+    accounts.push({ id: '9999', name: 'Retained earnings', kind: 'balance', cents: -debits });
+    const adjustments = ['book-dep', 'tax-dep', 'non-deduct', 'other']
+      .filter(() => random() < 0.7)
+      .map((id) => ({ id, label: id, cents: (BigInt(Math.floor(random() * 1e10)) - 5n * 10n ** 9n) * (random() < 0.1 ? 0n : 1n) }));
+    const mapping = new Map(accounts.map((a) => {
+      const options = linesFor(a.kind);
+      return [a.id, options[Math.floor(random() * options.length)]!.id] as const;
+    }));
+    const { snapshot, totals, figures } = snapshotFrom(accounts, adjustments);
+    const form = formViewFrom(accounts, adjustments, mapping, figures);
+    assert.ok(form.ready, `book ${n}`);
+    const rec = reconciliation(snapshot, totals, 'now', form);
+    const value = evaluator(openInExcel(reconciliationWorkbook(X, rec)));
+    assert.equal(value(`B${rec.verdictRow}`), 'ALL MATCH', `book ${n}`);
+  }
+});
+
+test('each form line counts debits or credits as the engine does', () => {
+  for (const line of FORM_LINES) if (line.accepts !== null) assert.equal(countsAs(line), line.flow, line.id);
 });

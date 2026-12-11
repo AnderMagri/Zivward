@@ -72,6 +72,21 @@ Import `test-files/Harbor-Lane-Supply-TB-2025.csv` as described in [its README](
 
 Open any line to see its sources. Line 20, for example, lists account 6300 and the two depreciation adjustments.
 
+## Check every line in Excel
+
+Once the form is ready, **Download reconciliation (Excel)** (beside the form, or in **Trial balance** on the review screen) adds the form to the reconciliation workbook:
+
+- Each account shows its form line in column G, beside its debit and credit.
+- A third table lists all 73 form lines. Excel computes each one itself and puts it beside LedgeFast's value with MATCH or DIFFERENT:
+  - **a line that takes accounts:** `SUMIF` adds the debits or credits of the accounts whose column G names that line. Expense and asset lines count debit − credit; revenue, liability and equity lines count credit − debit; "Less" lines count the other way. Lines 20 and 26 then subtract the bridge adjustments entered above them;
+  - **a line the form computes:** a formula written from the printed form, for example line 28 = line 11 − line 27, and Schedule L line 25 = Schedule M-2 line 8. These formulas are written in the workbook code, separately from the app's form code.
+- Two more rows check the whole form: line 28 equals taxable income, and Schedule L balances.
+- The last line, **ALL MATCH**, covers the six figures, the balance of the books and every form line.
+
+The form is included only when it is ready and was built from the same revision of the snapshot. Otherwise the workbook says "Not included" in row 8 and checks the six figures only. The file name ends in `-map` and the mapping revision, for example `…-rev0-map1.xlsx`.
+
+For Harbor Lane, Excel shows line 28 as 69,856,950 cents and Schedule L lines 15 and 28 as 410,250,807 cents.
+
 To check carry-forward, import the same file again. Choose **Harbor Lane Supply Co. (test)** in the Company list and a later period end. The new snapshot opens with all 48 accounts already mapped.
 
 ## The tests behind it
@@ -91,8 +106,14 @@ Run them with `npm test` and `npm run test:e2e`.
   - the history is append-only and in order, even for the schema owner;
   - tenant isolation.
 - **API:** roles, `If-Match` and `Idempotency-Key`, conflicts, agent attribution, the form and its trace, and cross-tenant 404s.
+- **Reconciliation workbook** (`packages/web/test/reconcile.test.ts`), calculated by a small evaluator that does what Excel does (including `SUMIF`):
+  - Harbor Lane: all 73 form lines MATCH, with line 28 and both Schedule L totals checked;
+  - a line one cent off shows DIFFERENT, and the verdict asks for a check;
+  - the form is left out when it is incomplete, unverified or from another revision;
+  - 300 random books with random mappings: every form line matches the engine;
+  - each line counts debits or credits the way the engine does.
 - **Browser** (`packages/web/e2e/form.test.ts`):
-  - Harbor Lane from file to form, with every key line checked;
+  - Harbor Lane from file to form, with every key line checked, then the downloaded workbook calculated to ALL MATCH;
   - a conflict between two tabs;
   - carry-forward to the next period;
   - contrast in light and dark;
@@ -102,5 +123,4 @@ Run them with `npm test` and `npm run test:e2e`.
 
 - Adjustments as workpapers with attachments, and real Schedule M-1 lines in place of the three fixed bridge lines.
 - Many entities and periods per company in one view, and a year-over-year comparison of the mapping.
-- The form lines in the reconciliation workbook, so Excel proves each line total.
 - A real, anonymized trial balance mapped completely: the Phase 1 "done when".

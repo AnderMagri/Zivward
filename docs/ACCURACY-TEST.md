@@ -71,6 +71,8 @@ Each row says **MATCH** or **DIFFERENT**. Cell B7 says **YES** once your spreads
 
 The formulas work in whole cents, so Excel's own arithmetic is exact for taxable income up to about $40 billion.
 
+Once the company's accounts are mapped to Form 1120, the same file has a third part: every form line, recomputed by Excel from the accounts. See [the Form 1120 mapping guide](FORM-1120-MAPPING.md#check-every-line-in-excel).
+
 ## What makes the figures exact
 
 - **No floating point on money.** Amounts are read from text into integer cents (`bigint`). An Excel number is read from its exact stored value, never from the rounded display. An amount with more than two decimals, such as `1234.5600000000002` from a formula, is refused with its cell. It is never rounded silently.
