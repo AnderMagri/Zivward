@@ -1,0 +1,19 @@
+account,name,debit,credit,kind
+1000,Cash,4200000.00,,balance
+1100,Accounts receivable,8400000.00,,balance
+1200,Inventory,14600000.00,,balance
+1300,Prepaid expenses,800000.00,,balance
+1500,"Property, plant & equipment",12500000.00,,balance
+1590,Accumulated depreciation,,4300000.00,balance
+2000,Accounts payable,,7200000.00,balance
+2100,Accrued expenses,,2100000.00,balance
+2200,Debt,,6500000.00,balance
+3000,Equity,,9000000.00,balance
+4000,Auto-parts sales,,72000000.00,revenue
+5000,Cost of goods sold,43200000.00,,expense
+5100,Payroll,8100000.00,,expense
+5200,Freight,2600000.00,,expense
+5300,Rent,1200000.00,,expense
+5400,Book depreciation,1400000.00,,expense
+5500,"Selling, general & admin",3500000.00,,expense
+5600,Interest,600000.00,,expense

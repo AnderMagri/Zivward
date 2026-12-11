@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "checkedAt": "2026-12-11T00:00:00Z",
+  "scope": "Selected U.S. federal corporate tax sources",
+  "status": "review-required",
+  "exampleOnly": true,
+  "sources": [
+    {"label": "IRS Form 1120 and instructions","url": "https://www.irs.gov/forms-pubs/about-form-1120","status": "no-change-detected"},
+    {"label": "IRS Internal Revenue Bulletin","url": "https://www.irs.gov/internal-revenue-bulletins","status": "changed"},
+    {"label": "Federal Register: Internal Revenue Service","url": "https://www.federalregister.gov/agencies/internal-revenue-service","status": "unavailable"}
+  ]
+}
