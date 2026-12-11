@@ -1,5 +1,5 @@
-/* The signed-in session and data loading. The bearer token lives in sessionStorage (cleared when the tab closes);
-   single sign-on replaces development tokens before any pilot. */
+/* The local session and data loading. The local user's token lives in sessionStorage (cleared when the tab closes).
+   Logins and access control come after the test. */
 import { createContext, use, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { ApiError, request, type Me } from './api.ts';
 
@@ -12,8 +12,7 @@ export const clearToken = (): void => sessionStorage.removeItem(TOKEN_KEY);
 export interface Session {
   readonly token: string;
   readonly me: Me;
-  readonly signOut: () => void;
-  /** The server no longer accepts the token: return to sign-in with a message. */
+  /** The server no longer accepts the token (the local data was reset): go back to the start screen. */
   readonly expire: () => void;
 }
 

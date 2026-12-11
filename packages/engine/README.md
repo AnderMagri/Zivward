@@ -12,6 +12,19 @@ The production calculation engine for LedgeFast, ported from the prototype in `l
 - **Revisions.** Every result carries the book revision it belongs to. `isVerified(result, verification)` is true only when a recheck matched for that same revision, so an older recheck never vouches for a newer figure. Setting an adjustment to the value it already has is not a new revision.
 - **Refusals carry codes** (`EngineError.code`), so an API can map them to messages without parsing text.
 
+## Trial balances
+
+`src/trial-balance.ts` reads a trial balance into exact cents.
+- **Input.** CSV text (`parseCsv`) or the cells of an Excel sheet (`SheetCell`: display text for codes and names, the stored number for amounts).
+- **Columns.** It finds the header row (title rows above it are fine) and the columns: Account, Name, Type, Debit and Credit or one signed Balance, Region.
+- **Output.** `readTrialBalance` returns the accounts, lines and totals with notes, or every problem with its row and column. Nothing is guessed:
+  - an amount with more than two decimals is refused, not rounded;
+  - an Excel number is read from its exact stored value, not its display text;
+  - an unbalanced file, or a total row that disagrees with the accounts above it, is refused.
+- **Book input.** `toBook` builds the book: revenue lines count credit − debit, expense and balance-sheet lines debit − credit, so contra accounts net correctly. It adds the three bridge lines (`BRIDGE_LINES`).
+
+See [the accuracy test guide](../../docs/ACCURACY-TEST.md).
+
 ## Use
 
 ```ts
@@ -39,4 +52,15 @@ npm run typecheck
 npm run bench --workspace @zivward/engine
 ```
 
-Tests: `engine.test.ts` (book behaviour, refusals, 2,000 edits against fresh books), `money.test.ts` (parser, formatter, rounding), `atlas.test.ts` (Atlas fixtures, including 237,600 detail rows), `verifier.test.ts` (six injected defects caught by the recheck, independence and revision checks) and `parity.test.ts` (same figures and display text as the prototype engine over 2,000 edits).
+Tests:
+- `engine.test.ts`: book behaviour, refusals, 2,000 edits against fresh books.
+- `money.test.ts`: parser, formatter, rounding.
+- `atlas.test.ts`: Atlas fixtures, including 237,600 detail rows.
+- `verifier.test.ts`: six injected defects caught by the recheck, independence and revision checks.
+- `parity.test.ts`: same figures and display text as the prototype engine over 2,000 edits.
+- `trial-balance.test.ts`: the reader, its refusals and messages.
+- `golden.test.ts`: seven hand-computed cases from file text to tax.
+- `accuracy.test.ts`:
+  - 3,000 generated trial balances against an independent oracle;
+  - 20,000 amounts through Excel number cells;
+  - 1,000 books against the prototype's separate import path and engine.

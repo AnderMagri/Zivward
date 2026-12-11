@@ -1,5 +1,5 @@
 /* The API's JSON shapes and one request function. Money arrives as integer-cent strings plus display text;
-   this app shows the display text and never computes figures itself. */
+   saved figures are shown as the API sends them; only the import preview computes, with the same engine. */
 
 export type Role = 'admin' | 'reviewer' | 'preparer' | 'viewer';
 export type FigureName = 'revenue' | 'expenses' | 'bookIncome' | 'netAdjustments' | 'taxableIncome' | 'illustrativeTax';

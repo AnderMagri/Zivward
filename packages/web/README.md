@@ -1,6 +1,6 @@
 # @zivward/web
 
-The LedgeFast review interface: Vite and React 19 over the HTTP API in `packages/api`. It keeps the prototype's one-screen layout, with a trace behind every number.
+The LedgeFast interface: Vite and React 19 over the HTTP API in `packages/api`. It imports trial balances and reviews them, keeping the prototype's one-screen layout with a trace behind every number.
 
 ## Run it
 
@@ -10,28 +10,34 @@ From the repository root:
 npm run dev
 ```
 
-This starts the API (http://127.0.0.1:8787) and this interface (http://127.0.0.1:5173). Open the interface and choose a demo login. Vite sends `/v1` requests to the API, so the browser talks to one origin. `PORT` changes the interface's port and `LEDGERFAST_API_PORT` the API's.
+This starts the API (http://127.0.0.1:8787) and this interface (http://127.0.0.1:5173). Open the interface: it starts as the one local user, with no login. Vite sends `/v1` requests to the API, so the browser talks to one origin. `PORT` changes the interface's port and `LEDGERFAST_API_PORT` the API's.
 
 `npm run build` writes a static build to `dist/`. `npm run preview` serves that build and also forwards `/v1` to the API.
 
 ## Screens
 
-- **Sign in.** Development identities only: admin, preparer, reviewer and the `ledgerfast-mcp` agent. They come from `/dev/identities`, which only the Vite dev server answers (it reads `.data/dev-tokens.json`, written by the API's dev runner from `packages/api/demo-seed.ts`). A production build has no sign-in yet; single sign-on (OIDC/SAML) replaces this screen.
+- **Start.** No login during the accuracy test. The app takes the local user's token from `/dev/identities`, which only the Vite dev server answers: it reads `.data/dev-tokens.json`, written by the API's dev runner from `packages/api/demo-seed.ts`. Without the dev runner, the screen says how to start it. Single sign-on (OIDC/SAML) comes after the test.
 - **Snapshots.** The firm's snapshots, newest period first, with their revision and whether the figures are verified.
+- **Import** (`/import`). Choose a CSV or `.xlsx` trial balance; it is read in the browser by the engine's trial-balance reader (Excel files through the vendored SheetJS build, loaded only when needed). Then:
+  - the screen lists every problem with its row, or every account with its debit or credit, the totals and the reader's notes;
+  - the tester gives each untyped account a type and enters the company, the period end and the three book-to-tax amounts;
+  - a preview runs the engine and its recheck;
+  - **Create snapshot** sends the book to the API, which computes the figures again.
 - **Review** (`/snapshots/:id`):
   - headline figures: book income, taxable income and the illustrative tax;
   - the book-to-tax bridge, where preparers and admins edit adjustments;
   - the calculation trail: recheck status, each step and the latest edit;
   - the append-only audit log, with the editor's name and any agent;
   - the audit replay (reviewers and admins);
-  - the trial balance from the source rows.
+  - the trial balance from the source rows, with each account's debit or credit;
+  - **Download reconciliation (Excel)**: a workbook in which Excel recomputes every figure from the accounts and marks it MATCH or DIFFERENT. See [the accuracy test guide](../../docs/ACCURACY-TEST.md).
 
 ## How it behaves
 
 - **Figures are withheld** unless the server reports them verified (an independent recheck of the same revision). The screen then shows "Withheld" instead of a number.
 - **Edits need the current revision.** Each edit sends `If-Match` with the revision on screen and an `Idempotency-Key`. A retry of the same amount at the same revision reuses the key, so a dropped connection never applies a change twice. If someone else changed the snapshot first, the edit is refused (409) and the screen offers to load the latest figures. The typed amount is kept.
 - **Amounts** are parsed by the engine's own `parseUSD`: commas, `$`, a minus or `−` sign, and at most two decimals. The server receives integer-cent strings.
-- **Expired session.** A 401 on any request returns to the sign-in screen with a notice.
+- **Reset data.** If the server stops accepting the saved token (the local data was reset), the app says so and continues as the local user after one click.
 - **Unsaved amounts.** Closing or reloading the tab with a typed, unsaved amount asks first.
 - **Accessibility.**
   - Every text element meets WCAG AA contrast, checked in the browser in light and dark.
@@ -43,32 +49,44 @@ This starts the API (http://127.0.0.1:8787) and this interface (http://127.0.0.1
 ## Files
 
 - `src/api.ts`: response types and `request()` (bearer token, no caching, the server's error message on failure).
-- `src/session.tsx`: the signed-in session and `useApi`, a small fetch hook that cancels stale requests.
+- `src/session.tsx`: the local session and `useApi`, a small fetch hook that cancels stale requests.
 - `src/routes.ts` and `src/router.tsx`: path matching and links (no router library).
-- `src/format.ts`: amounts, rates, dates, role labels and the check state. It is pure, so Node tests it directly.
-- `src/App.tsx`, `src/SignIn.tsx`, `src/SnapshotList.tsx`, `src/Review.tsx`, `src/Bridge.tsx`: the screens.
+- `src/format.ts`: amounts, rates, dates and the check state. It is pure, so Node tests it directly.
+- `src/sheet.ts`: from a chosen file to the reader's cell grid; checks an `.xlsx` container (no macros, no encryption, size limits) before SheetJS opens it.
+- `src/reconcile.ts`: the reconciliation workbook (cells and formulas), pure apart from the SheetJS writer passed in.
+- `src/App.tsx`, `src/Start.tsx`, `src/SnapshotList.tsx`, `src/Import.tsx`, `src/Review.tsx`, `src/Bridge.tsx`: the screens.
 - `src/styles.css`: the prototype's design tokens and layout, ported.
 
 ## Tests
 
-`npm test` runs the formatting, role, check-state and route tests in Node.
+`npm test` runs in Node:
+- the formatting, role, check-state and route tests;
+- the reconciliation tests: the workbook calculated as Excel would, for Atlas and 500 random books;
+- the Excel reader on the Atlas workbook.
 
-`npm run test:e2e` runs the browser tests (`e2e/`) in headless Chromium through Playwright. They test the production build (`vite build`, then `vite preview`) against an in-process API on an in-memory database seeded with the demo firm:
+`npm run test:e2e` runs the browser tests (`e2e/`) in headless Chromium through Playwright. They test the production build (`vite build`, then `vite preview`) against an in-process API on an in-memory database seeded with the local test firm (`e2e/harness.ts`).
 
-- the build serves no demo logins;
-- a preparer's edit: figures, recheck, audit log, announcement and focus;
+`review.test.ts` covers:
+- opening without a login, and the start screen when the dev runner is missing (the build itself serves no token);
+- an edit: figures, recheck, audit log, announcement and focus;
 - invalid and unchanged amounts;
-- a conflicting edit, then loading the latest figures and saving;
-- a reviewer without Edit buttons, and the audit replay;
-- the AI agent named in the header and the audit log;
-- an expired session and an unknown snapshot;
+- an edit made in another tab, then loading the latest figures and saving;
+- the audit replay;
+- a reset of the local data, and an unknown snapshot;
 - WCAG AA contrast in light and dark;
 - the phone layout at 375 and 320 px.
+
+`import.test.ts` covers:
+- a CSV with cents in every line, from file to saved snapshot, every figure equal to the hand-computed value;
+- the downloaded reconciliation workbook calculated to ALL MATCH;
+- the Atlas `.xlsx` workbook;
+- refused files (unbalanced, three decimals, activity report, wrong total row, `.xls`, not a workbook), with nothing saved;
+- the import screen on phones.
 
 Install Chromium once with `npx playwright install chromium`, or set `CHROMIUM_PATH` to an installed Chrome. CI runs these tests on every change. They are headless only: not a real phone, screen reader or network.
 
 ## Not yet
 
-- Single sign-on.
+- Single sign-on (after the accuracy test).
 - A Content Security Policy and other security headers for the static build.
 - Paging past 200 snapshots: the list says when it is truncated.

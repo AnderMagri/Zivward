@@ -1,46 +1,51 @@
-/* The local demo firm: an admin, a preparer, a reviewer, an AI agent acting for the preparer, and the Atlas sample.
-   Used by the dev runner (dev.ts) and the browser tests. Development only: the tokens are development tokens. */
+/* The local test firm: one local user, who can edit and run the audit replay, and the Atlas sample, loaded from
+   ledgerfast/Atlas-Trial-Balance.csv through the same trial-balance reader the import screen uses.
+   Used by the dev runner (dev.ts) and the browser tests. Development only: the token is a development token.
+   Logins and roles for several people come after the test. */
 import { randomBytes } from 'node:crypto';
-import { addUser, createCompany, createSnapshot, createTenant, withTenant, type Sql } from '@zivward/db';
-import * as atlas from '../engine/test/fixtures/atlas.ts';
+import { readFileSync } from 'node:fs';
+import { createCompany, createSnapshot, createTenant, withTenant, type Sql } from '@zivward/db';
+import { parseCsv, readTrialBalance, toBook } from '@zivward/engine';
 import { devTokenAuth, type Authenticate, type Identity } from './src/index.ts';
 
-export type DemoRole = 'admin' | 'preparer' | 'reviewer' | 'preparer (agent)';
+const ATLAS_CSV = new URL('../../ledgerfast/Atlas-Trial-Balance.csv', import.meta.url);
+/** The Atlas book-to-tax amounts (docs/PILOT-TEST.md): book depreciation, tax depreciation, nondeductible expenses. */
+const ATLAS_BRIDGE = { 'book-dep': 140_000_000n, 'tax-dep': 170_000_000n, 'non-deduct': 15_000_000n };
+
+/** Bump when the seed changes, so the dev runner seeds again instead of reusing saved tokens. */
+export const SEED_VERSION = 2;
+
 export interface DemoSeed {
+  readonly version: number;
   readonly snapshotId: string;
-  /** Token → identity, plus the role label the sign-in screen shows. */
-  readonly tokens: Record<string, Identity & { readonly role: DemoRole }>;
+  /** Token → identity. One entry: the local user. */
+  readonly tokens: Record<string, Identity & { readonly role: 'admin' }>;
 }
 
 export async function seedDemo(sql: Sql): Promise<DemoSeed> {
-  const { tenantId, adminUserId } = await createTenant(sql, { name: 'Demo firm', admin: { email: 'admin@demo.test', displayName: 'Demo admin' } }, { role: 'ledgerfast_owner' });
+  const { tenantId, adminUserId } = await createTenant(
+    sql,
+    { name: 'Local test', admin: { email: 'local@ledgerfast.test', displayName: 'Local user' } },
+    { role: 'ledgerfast_owner' },
+  );
   return withTenant(sql, tenantId, async (tx) => {
-    const preparer = await addUser(tx, { email: 'preparer@demo.test', displayName: 'Demo preparer', role: 'preparer' });
-    const reviewer = await addUser(tx, { email: 'reviewer@demo.test', displayName: 'Demo reviewer', role: 'reviewer' });
+    const read = readTrialBalance(parseCsv(readFileSync(ATLAS_CSV, 'utf8')));
+    if (!read.ok) throw new Error(`The Atlas sample could not be read: ${read.problems[0]?.message}`);
     const companyId = await createCompany(tx, { name: 'Atlas Auto Parts (fictional)' });
     const snapshot = await createSnapshot(tx, {
-      companyId, createdBy: preparer, periodEnd: '2025-12-31', basis: 'accrual', label: 'Atlas sample', rateBps: 2100,
-      accounts: atlas.accounts.map(({ id, name, kind }) => ({ id, name, kind })),
-      rows: atlas.rows.map(({ account, region, cents }) => ({ account, region, cents })),
-      adjustments: atlas.adjustments.map(({ id, label, cents }) => ({ id, label, cents })),
+      companyId, createdBy: adminUserId, periodEnd: '2025-12-31', basis: 'accrual', label: 'Atlas sample', rateBps: 2100,
+      ...toBook(read.trialBalance, new Map(), ATLAS_BRIDGE),
     });
-    const token = () => `dev-${randomBytes(24).toString('base64url')}`;
-    const identity = (userId: string, role: DemoRole, agentName?: string) => ({
-      tenantId, userId, role, actorKind: agentName ? ('agent' as const) : ('user' as const), ...(agentName ? { agentName } : {}),
-    });
+    const token = `dev-${randomBytes(24).toString('base64url')}`;
     return {
+      version: SEED_VERSION,
       snapshotId: snapshot.id,
-      tokens: {
-        [token()]: identity(adminUserId, 'admin'),
-        [token()]: identity(preparer, 'preparer'),
-        [token()]: identity(reviewer, 'reviewer'),
-        [token()]: identity(preparer, 'preparer (agent)', 'ledgerfast-mcp'),
-      },
+      tokens: { [token]: { tenantId, userId: adminUserId, role: 'admin', actorKind: 'user' } },
     };
   }, { role: 'ledgerfast_app' });
 }
 
-/** Authenticates the seed's development tokens. devTokenAuth still requires LEDGERFAST_DEV_AUTH=1 outside production. */
+/** Authenticates the seed's development token. devTokenAuth still requires LEDGERFAST_DEV_AUTH=1 outside production. */
 export function demoAuthenticate(seed: DemoSeed): Authenticate {
   return devTokenAuth(new Map(Object.entries(seed.tokens).map(([token, { role: _role, ...identity }]) => [token, identity])));
 }

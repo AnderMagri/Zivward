@@ -9,7 +9,11 @@ Zivward is a standalone, synthetic design and performance prototype, **not tax o
 - **Is:** an exact integer-cent book-to-tax bridge (three adjustments, one flat demo rate), an independent recheck of every displayed federal figure, trial-balance import from CSV/XLSX, in-session snapshots, a rule-change comparison and an illustrative 11-state sandbox.
 - **Is not:** a tax return, a provision, a rules engine, a multi-user system or an audit record. There are no real tax rules, forms, e-filing, entity hierarchy, consolidation, NOLs, credits, apportionment, persistence, sign-off or access control. Do not use its figures for filing or advice.
 
-## Open the app
+## Test with your own books
+
+The accuracy test runs on the production stack (`packages/`), on one computer, with one local user and no login. Run `npm install`, then `npm run dev`, and open http://127.0.0.1:5173. Choose **Import a trial balance** to import a CSV or Excel trial balance. Every amount is read exactly to the cent; anything that cannot be read exactly is refused with its row. On the saved snapshot, **Download reconciliation (Excel)** gives a workbook in which Excel recomputes every figure and marks each one MATCH or DIFFERENT. See [the accuracy test guide](docs/ACCURACY-TEST.md) for the steps, the checks and the tests behind them.
+
+## Open the prototype
 
 Open [ledgerfast/index.html](ledgerfast/index.html) in a modern browser. No server, npm install, internet or sign-in is needed.
 
@@ -55,10 +59,10 @@ Assumed inputs also include a $1.4M book depreciation add-back and $150,000 of n
 
 - `docs/`: pilot, product, multistate and review notes, and [the roadmap](docs/ROADMAP.md) to a professional tool.
 - `ledgerfast/`: the browser prototype, synthetic data and tests. Dependency-free; it stays as the reference demo.
-- `packages/engine/`: the production calculation engine in TypeScript (Phase 0), with `bigint` cents, the independent recheck, revisions and a parity test against the prototype. See [its README](packages/engine/README.md).
+- `packages/engine/`: the production calculation engine in TypeScript (Phase 0), with `bigint` cents, the independent recheck, revisions, the exact trial-balance reader and the accuracy tests. See [its README](packages/engine/README.md).
 - `packages/db/`: PostgreSQL schema, migrations and tenant-scoped data access. Tenant isolation is enforced by the database (forced row-level security); history is append-only; an audit replay rebuilds every revision. See [its README](packages/db/README.md).
 - `packages/api/`: the HTTP API over the engine and database, with revision checks, idempotent edits and roles. See [its README](packages/api/README.md).
-- `packages/web/`: the review interface (Vite and React 19) over the API: snapshot list, bridge, calculation trail, audit log, replay and trial balance. See [its README](packages/web/README.md).
+- `packages/web/`: the review interface (Vite and React 19) over the API: trial-balance import, snapshot list, bridge, calculation trail, audit log, replay, trial balance and the reconciliation workbook. See [its README](packages/web/README.md).
 
 Production work (Phase 0) needs Node.js 22.18 or later. From the repository root:
 
@@ -80,7 +84,7 @@ To try the production stack locally:
 npm run dev
 ```
 
-This starts the API on PGlite with the Atlas demo and the review interface. Open http://127.0.0.1:5173 and choose a demo login. Ctrl+C stops both.
+This starts the API on PGlite with the Atlas sample and the review interface. Open http://127.0.0.1:5173: there is no login, just one local user. Ctrl+C stops both.
 
 The browser tests need Chromium. Install it with `npx playwright install chromium`, or set `CHROMIUM_PATH` to an installed Chrome. Then run:
 

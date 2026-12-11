@@ -26,3 +26,26 @@ export { EngineError, type EngineErrorCode } from './errors.ts';
 export { formatUSD, parseUSD, assertCents, MAX_INPUT_CENTS, MAX_STORABLE_CENTS, type Cents } from './money.ts';
 export { recheck, type Recomputed, type SourceRow } from './recheck.ts';
 export { taxAtRate } from './tax.ts';
+export {
+  BRIDGE_LINES,
+  columnLetter,
+  CsvError,
+  depreciationAccounts,
+  kindFromText,
+  LIMITS,
+  netCents,
+  parseCsv,
+  readTrialBalance,
+  toBook,
+  type BridgeLineId,
+  type Cell,
+  type Grid,
+  type ImportedBook,
+  type Layout,
+  type Problem,
+  type ReadResult,
+  type SheetCell,
+  type TrialBalance,
+  type TrialBalanceAccount,
+  type TrialBalanceLine,
+} from './trial-balance.ts';

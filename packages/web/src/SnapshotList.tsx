@@ -1,6 +1,7 @@
 import type { SnapshotList as List } from './api.ts';
 import { BASIS_LABEL, formatPeriod } from './format.ts';
 import { Link, snapshotPath } from './router.tsx';
+import { IMPORT_PATH } from './routes.ts';
 import { useSessionApi } from './session.tsx';
 import { ErrorPanel, Loading, useScreen } from './screen.tsx';
 
@@ -16,8 +17,11 @@ export function SnapshotList() {
           <h1 ref={heading} tabIndex={-1}>
             Snapshots
           </h1>
-          <p>Each snapshot is a fixed copy of a company’s books for one period. Open one to review its figures.</p>
+          <p>Each snapshot is a fixed copy of a company’s books for one period. Open one to review its figures, or import your own trial balance.</p>
         </div>
+        <Link to={IMPORT_PATH} className="primary link-button">
+          Import a trial balance
+        </Link>
       </div>
       {state.status === 'loading' ? <Loading what="snapshots" /> : null}
       {state.status === 'error' ? <ErrorPanel error={state.error} /> : null}
@@ -31,7 +35,7 @@ export function SnapshotList() {
             <span className="badge">{state.data.snapshots.length}{state.data.truncated ? '+' : ''} shown</span>
           </div>
           {state.data.snapshots.length === 0 ? (
-            <p className="panel-copy">No snapshots yet. The development runner creates the Atlas sample; importing books arrives in Phase 1.</p>
+            <p className="panel-copy">No snapshots yet. Import a trial balance to create one.</p>
           ) : (
             <div className="table-wrap">
               <table className="snapshot-table">

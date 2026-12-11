@@ -1,7 +1,7 @@
 /* Vite config for the LedgeFast review interface.
    Development: /v1 is proxied to the local API (npm run dev at the repository root starts both).
-   /dev/identities lists the local development logins written by the API's dev runner; it exists only in `vite`
-   (dev server), never in a production build. Production sign-in is single sign-on (Phase 0 checklist). */
+   /dev/identities hands the app the local user's development token, written by the API's dev runner; it exists only
+   in `vite` (dev server), never in a production build. Single sign-on comes after the accuracy test. */
 import { readFile } from 'node:fs/promises';
 import react from '@vitejs/plugin-react';
 import { defineConfig, type Plugin } from 'vite';

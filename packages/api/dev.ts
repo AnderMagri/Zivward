@@ -1,6 +1,6 @@
 /* Local development server. Not for production.
    PostgreSQL runs in-process (PGlite) and persists to .data/pglite at the repository root (git-ignored).
-   On first run it creates a demo tenant with the Atlas sample and writes dev tokens to .data/dev-tokens.json.
+   On first run it creates the local test firm (one local user, the Atlas sample) and writes its token to .data/dev-tokens.json.
    Usage: npm run dev --workspace @zivward/api     (or: node dev.ts --smoke  to start, self-check and exit) */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { PGlite } from '@electric-sql/pglite';
 import { bootstrapRoles, getSnapshot, migrate, withTenant } from '@zivward/db';
 import { fromPGlite } from '@zivward/db/pglite';
-import { demoAuthenticate, seedDemo, type DemoSeed } from './demo-seed.ts';
+import { demoAuthenticate, SEED_VERSION, seedDemo, type DemoSeed } from './demo-seed.ts';
 import { createApi } from './src/index.ts';
 
 const smoke = process.argv.includes('--smoke');
@@ -22,10 +22,11 @@ const sql = fromPGlite(pg);
 await bootstrapRoles(sql);
 await migrate(sql, { role: 'ledgerfast_owner' });
 
-/** Saved tokens are reused only if their demo tenant and snapshot still exist (the database may have been reset). */
+/** Saved tokens are reused only if they come from this seed version and their snapshot still exists (the database may have been reset). */
 async function savedTokens(): Promise<DemoSeed | null> {
   if (smoke || !existsSync(tokensFile)) return null;
   const saved = JSON.parse(readFileSync(tokensFile, 'utf8')) as DemoSeed;
+  if (saved.version !== SEED_VERSION) return null;
   const first = Object.values(saved.tokens)[0];
   if (!first) return null;
   const found = await withTenant(sql, first.tenantId, (tx) => getSnapshot(tx, saved.snapshotId), { role: 'ledgerfast_app' });

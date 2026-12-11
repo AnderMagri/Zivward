@@ -42,7 +42,7 @@ export function TopBar({ children }: { readonly children?: ReactNode }) {
         <div className="top-meta">
           <span className="pill">
             <i aria-hidden="true" />
-            Synthetic demo
+            Local test
           </span>
           {children}
           <ThemeToggle />

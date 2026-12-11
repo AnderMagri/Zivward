@@ -35,7 +35,6 @@ const STAMP = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeStyle:
 /** A recorded time in the reader's own time zone. */
 export const formatStamp = (isoTime: string): string => STAMP.format(new Date(isoTime));
 
-export const ROLE_LABEL: Readonly<Record<Role, string>> = { admin: 'Admin', reviewer: 'Reviewer', preparer: 'Preparer', viewer: 'Viewer' };
 export const BASIS_LABEL: Readonly<Record<Snapshot['basis'], string>> = { accrual: 'Accrual basis', cash: 'Cash basis', tax: 'Tax basis' };
 
 export const canEdit = (role: Role): boolean => role === 'admin' || role === 'preparer';
@@ -64,19 +63,4 @@ export function checkState(snapshot: Pick<Snapshot, 'revision' | 'check' | 'veri
   }
   const fields = check.fields.map((field) => FIELD_LABEL[field] ?? field).join(', ');
   return { tone: 'failed', label: 'Recheck did not match', detail: `Different ${fields || 'figures'}. Figures are withheld.` };
-}
-
-const DEV_ROLE: Readonly<Record<string, { readonly title: string; readonly detail: string }>> = {
-  admin: { title: 'Demo admin', detail: 'Edits adjustments and runs the audit replay.' },
-  preparer: { title: 'Demo preparer', detail: 'Edits adjustments.' },
-  reviewer: { title: 'Demo reviewer', detail: 'Reads everything and runs the audit replay. Cannot edit.' },
-  viewer: { title: 'Demo viewer', detail: 'Reads only.' },
-};
-
-/** Labels for the local development logins. */
-export function devIdentityLabel(role: string, agentName: string | null): { readonly title: string; readonly detail: string } {
-  if (agentName !== null) {
-    return { title: `Agent: ${agentName}`, detail: 'Acts for the demo preparer. Its edits are recorded as the agent’s.' };
-  }
-  return DEV_ROLE[role] ?? { title: `Demo ${role}`, detail: '' };
 }

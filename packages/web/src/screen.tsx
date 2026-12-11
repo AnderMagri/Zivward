@@ -36,7 +36,7 @@ export function ErrorPanel({ error, heading: Heading = 'h2' }: { readonly error:
     <section className="panel" role="alert">
       <Heading>{notFound ? 'Not found' : 'Something went wrong'}</Heading>
       <p className="panel-copy">
-        {notFound ? 'This snapshot does not exist, or it belongs to another firm.' : error instanceof ApiError ? error.message : 'The server could not be reached. Check that it is running, then reload.'}
+        {notFound ? 'This snapshot does not exist. Resetting the local data removes snapshots.' : error instanceof ApiError ? error.message : 'The server could not be reached. Check that it is running, then reload.'}
       </p>
       <p>
         <Link to="/" className="text-link">

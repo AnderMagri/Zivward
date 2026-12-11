@@ -1,10 +1,13 @@
 /* The review workspace: headline figures, the bridge, the calculation trail, the audit log and the source books. */
 import { useState, useTransition } from 'react';
+import sheetJsUrl from '../../../ledgerfast/vendor/xlsx.mini.min.js?url';
 import { ApiError, request, type AccountTotal, type EditEvent, type ReplayReport, type Snapshot } from './api.ts';
 import { Bridge, type SavedEdit } from './Bridge.tsx';
 import { BASIS_LABEL, canAudit, canEdit, checkState, formatPeriod, formatStamp, isNegative, rateLabel, usd } from './format.ts';
+import { reconciliation, reconciliationFileName, reconciliationWorkbook, sides } from './reconcile.ts';
 import { Link } from './router.tsx';
 import { ErrorPanel, Loading, useScreen } from './screen.tsx';
+import { loadSheetJs } from './sheet.ts';
 import { useSession, useSessionApi, type Resource } from './session.tsx';
 
 export function Review({ snapshotId }: { readonly snapshotId: string }) {
@@ -65,7 +68,7 @@ export function Review({ snapshotId }: { readonly snapshotId: string }) {
       </div>
       <div className="banner">
         <strong>Illustrative federal model</strong>
-        <span>Fictional books and a placeholder flat rate. Not a tax return or filing amount.</span>
+        <span>A placeholder flat rate (21%) and three book-to-tax lines. Not a tax return or filing amount.</span>
       </div>
       <Figures snapshot={data} busy={refreshing} />
       <div className="sr" role="status" aria-live="polite">
@@ -77,7 +80,7 @@ export function Review({ snapshotId }: { readonly snapshotId: string }) {
       </div>
       <AuditLog snapshot={data} state={events.state} />
       {canAudit(me.role) ? <Replay snapshotId={data.id} /> : null}
-      <TrialBalance state={accounts.state} />
+      <TrialBalance snapshot={data} state={accounts.state} />
     </>
   );
 }
@@ -300,7 +303,7 @@ function Replay({ snapshotId }: { readonly snapshotId: string }) {
 type AccountsState = Resource<{ accounts: readonly AccountTotal[] }>;
 const KIND_LABEL: Readonly<Record<AccountTotal['kind'], string>> = { revenue: 'Revenue', expense: 'Expense', balance: 'Balance sheet' };
 
-function TrialBalance({ state }: { readonly state: AccountsState }) {
+function TrialBalance({ snapshot, state }: { readonly snapshot: Snapshot; readonly state: AccountsState }) {
   return (
     <section className="panel books" aria-labelledby="books-title">
       <div className="panel-head">
@@ -308,6 +311,7 @@ function TrialBalance({ state }: { readonly state: AccountsState }) {
           <p className="eyebrow">04 / SOURCE BOOKS</p>
           <h2 id="books-title">Trial balance</h2>
         </div>
+        {state.status === 'ready' && snapshot.verified ? <DownloadReconciliation snapshot={snapshot} accounts={state.data.accounts} /> : null}
       </div>
       {state.status === 'loading' ? <p className="panel-copy">Loading the trial balance…</p> : null}
       {state.status === 'error' ? <p className="error">The trial balance could not be loaded ({state.error.message}). Reload the page to try again.</p> : null}
@@ -323,25 +327,65 @@ function TrialBalance({ state }: { readonly state: AccountsState }) {
                   <th scope="col">Account</th>
                   <th scope="col">Type</th>
                   <th scope="col">Lines</th>
-                  <th scope="col">Balance</th>
+                  <th scope="col">Debit</th>
+                  <th scope="col">Credit</th>
                 </tr>
               </thead>
               <tbody>
-                {state.data.accounts.map((a) => (
-                  <tr key={a.id}>
-                    <th scope="row">
-                      <span className="account-id" translate="no">{a.id}</span> {a.name}
-                    </th>
-                    <td>{KIND_LABEL[a.kind]}</td>
-                    <td>{a.rows.toLocaleString('en-US')}</td>
-                    <td>{a.display}</td>
-                  </tr>
-                ))}
+                {state.data.accounts.map((a) => {
+                  const { debit, credit } = sides(a.kind, BigInt(a.cents));
+                  return (
+                    <tr key={a.id}>
+                      <th scope="row">
+                        <span className="account-id" translate="no">{a.id}</span> {a.name}
+                      </th>
+                      <td>{KIND_LABEL[a.kind]}</td>
+                      <td>{a.rows.toLocaleString('en-US')}</td>
+                      <td>{debit === 0n ? '' : usd(debit.toString())}</td>
+                      <td>{credit === 0n ? '' : usd(credit.toString())}</td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
         </>
       ) : null}
     </section>
+  );
+}
+
+/** Builds the reconciliation workbook for the revision on screen, in the browser, and saves it. */
+function DownloadReconciliation({ snapshot, accounts }: { readonly snapshot: Snapshot; readonly accounts: readonly AccountTotal[] }) {
+  const [error, setError] = useState<string | null>(null);
+  const [working, startWorking] = useTransition();
+  function download() {
+    setError(null);
+    startWorking(async () => {
+      try {
+        const X = await loadSheetJs(sheetJsUrl);
+        const bytes = reconciliationWorkbook(X, reconciliation(snapshot, accounts, new Date().toISOString()));
+        const url = URL.createObjectURL(new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = reconciliationFileName(snapshot);
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(url), 10_000);
+      } catch (caught) {
+        startWorking(() => setError(caught instanceof Error ? caught.message : 'The workbook could not be built.'));
+      }
+    });
+  }
+  return (
+    <div className="download">
+      <button className="quiet small" type="button" onClick={download} disabled={working}>
+        {working ? 'Building…' : 'Download reconciliation (Excel)'}
+      </button>
+      {error === null ? null : (
+        <p className="error" role="alert">
+          {error}
+        </p>
+      )}
+    </div>
   );
 }

@@ -2,7 +2,7 @@
   "name": "@zivward/web",
   "version": "0.1.0",
   "private": true,
-  "description": "LedgeFast review interface (React). Figures come only from the API; this app never computes them.",
+  "description": "LedgeFast interface (React): trial-balance import and review. Saved figures come from the API; the import preview runs the same engine before anything is saved.",
   "type": "module",
   "scripts": {
     "dev": "vite",

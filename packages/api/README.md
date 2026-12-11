@@ -32,7 +32,7 @@ The LedgeFast HTTP API (Phase 0). Node's built-in `http` server; no web framewor
 npm run dev
 ```
 
-From the repository root this starts the API and the review interface together; `npm run dev:api` starts only the API. It listens on `http://127.0.0.1:8787` (set `LEDGERFAST_API_PORT` to change it), with PostgreSQL in-process (PGlite) stored in `.data/pglite`. The first run creates a demo tenant with the Atlas sample and writes development tokens to `.data/dev-tokens.json` (git-ignored). Development tokens work only when `LEDGERFAST_DEV_AUTH=1` (the dev runner sets it) and never with `NODE_ENV=production`; single sign-on replaces them.
+From the repository root this starts the API and the review interface together; `npm run dev:api` starts only the API. It listens on `http://127.0.0.1:8787` (set `LEDGERFAST_API_PORT` to change it), with PostgreSQL in-process (PGlite) stored in `.data/pglite`. The first run creates the local test firm: one local user (an admin) and the Atlas sample, read from `ledgerfast/Atlas-Trial-Balance.csv` by the same trial-balance reader the import screen uses. It writes that user's development token to `.data/dev-tokens.json` (git-ignored). The web app picks the token up itself, so there is no login screen during the accuracy test. The API still checks roles on every request, and its tests still cover all of them. Development tokens work only when `LEDGERFAST_DEV_AUTH=1` (the dev runner sets it) and never with `NODE_ENV=production`; single sign-on replaces them.
 
 ## Tests
 
