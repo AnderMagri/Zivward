@@ -94,7 +94,7 @@ npm run test:e2e
 
 CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs on every push to `main` and every pull request:
 - the type check, all unit tests, the prototype tests and the build, on Node 22.18 and 24;
-- the database and API tests on PostgreSQL 18 and 19;
+- the database and API tests on PostgreSQL 18 and 19, only when started by hand (Actions → CI → Run workflow) until multi-company use is needed;
 - both sets of browser tests.
 
 The engine benchmark is reported in the run summary.

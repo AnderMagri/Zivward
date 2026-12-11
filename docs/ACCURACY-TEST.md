@@ -108,5 +108,5 @@ Run them with `npm test` (and `npm run test:e2e` for the browser tests).
 ## Limits of this evidence
 
 - **Excel itself was not run.** No spreadsheet app was available on the machine that built this. The workbook was read back with SheetJS and its formulas computed by the test evaluator. Opening the file in Excel is part of the tester's check: B7 must say YES and the last line ALL MATCH.
-- The PostgreSQL 18 and 19 test jobs in CI have not had their first run yet. Locally the database runs on PGlite.
+- The database runs on PGlite (PostgreSQL in WebAssembly), locally and in CI on every push. The tests on real PostgreSQL 18 and 19 passed on GitHub on 11 December 2026 and now run only when started by hand.
 - The tax model is a placeholder (see above). Accurate arithmetic on a placeholder rule is still a placeholder result.

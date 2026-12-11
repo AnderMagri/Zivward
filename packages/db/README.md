@@ -45,4 +45,4 @@ To run the same tests on a real server, where they overlap on separate connectio
 LEDGERFAST_TEST_DATABASE_URL=postgres://postgres:secret@127.0.0.1:5432/postgres npm test --workspace @zivward/db
 ```
 
-The URL must name a superuser on a throwaway server. The tests create one `ledgerfast_test_*` database per test, plus the two roles, and drop the databases when they finish. CI runs them on PostgreSQL 18 and 19, and runs the API tests there too.
+The URL must name a superuser on a throwaway server. The tests create one `ledgerfast_test_*` database per test, plus the two roles, and drop the databases when they finish. CI runs them on PostgreSQL 18 and 19, and runs the API tests there too, when started by hand (Actions → CI → Run workflow). On every push they run on PGlite only.

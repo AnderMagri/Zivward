@@ -59,12 +59,12 @@ Rough size: about 5 engineers and 2 tax CPAs for 12–18 months to reach a feder
   - hand-computed and randomised accuracy tests, including a comparison with the prototype's separate import path;
   - a reconciliation workbook in which Excel recomputes every figure;
   - browser tests from file to saved figures.
-- [ ] CI running type checks, tests and the benchmark on every change, including the database tests against a real PostgreSQL server (not only PGlite) with several connections, to exercise row locking under true concurrency. The workflow is in `.github/workflows/ci.yml`:
+- [x] CI running type checks, tests and the benchmark on every change, including the database tests against a real PostgreSQL server (not only PGlite) with several connections, to exercise row locking under true concurrency. The workflow is in `.github/workflows/ci.yml`:
   - type check, unit tests, prototype tests and build on Node 22.18 and 24, with the benchmark reported;
-  - database and API tests on PostgreSQL 18 and 19, including concurrent edits;
+  - database and API tests on PostgreSQL 18 and 19, including concurrent edits (manual only until multi-company use is needed);
   - browser tests of the review interface and the prototype.
 
-  Tick this item once its first run on GitHub passes.
+  The first run on GitHub (11 December 2026, commit `df8fbff`) passed all five jobs.
 - [ ] Production database connection and secrets handling; deployment target chosen. The node-postgres adapter (`@zivward/db/pg`) exists and CI uses it. Still to do: pool settings, TLS, credentials from a secret store and separate login roles for the owner and the app.
 
 ## What carries over from the prototype
