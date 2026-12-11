@@ -57,7 +57,8 @@ Assumed inputs also include a $1.4M book depreciation add-back and $150,000 of n
 - `ledgerfast/`: the browser prototype, synthetic data and tests. Dependency-free; it stays as the reference demo.
 - `packages/engine/`: the production calculation engine in TypeScript (Phase 0), with `bigint` cents, the independent recheck, revisions and a parity test against the prototype. See [its README](packages/engine/README.md).
 - `packages/db/`: PostgreSQL schema, migrations and tenant-scoped data access. Tenant isolation is enforced by the database (forced row-level security); history is append-only; an audit replay rebuilds every revision. See [its README](packages/db/README.md).
-- `packages/api/`: the HTTP API over the engine and database, with revision checks, idempotent edits and roles. `npm run dev` starts it locally on PGlite with the Atlas demo. See [its README](packages/api/README.md).
+- `packages/api/`: the HTTP API over the engine and database, with revision checks, idempotent edits and roles. See [its README](packages/api/README.md).
+- `packages/web/`: the review interface (Vite and React 19) over the API: snapshot list, bridge, calculation trail, audit log, replay and trial balance. See [its README](packages/web/README.md).
 
 Production work (Phase 0) needs Node.js 22.18 or later. From the repository root:
 
@@ -73,7 +74,15 @@ npm test
 npm run typecheck
 ```
 
-`npm install` adds only development tools: TypeScript, Node type definitions and PGlite (PostgreSQL in WebAssembly, for tests and local development). The engine, database layer and API have no third-party runtime dependencies yet. `npm run dev` starts the local API; `npm run test:prototype` runs the prototype suite.
+To try the production stack locally:
+
+```bash
+npm run dev
+```
+
+This starts the API on PGlite with the Atlas demo and the review interface. Open http://127.0.0.1:5173 and choose a demo login. Ctrl+C stops both.
+
+The engine, database layer and API have no third-party runtime dependencies. The review interface depends on React and React DOM. Everything else `npm install` adds is a development tool: TypeScript, Vite, Node and React type definitions, and PGlite (PostgreSQL in WebAssembly, for tests and local development). `npm run build` builds the interface into `packages/web/dist`; `npm run test:prototype` runs the prototype suite.
 
 ## Source files (`ledgerfast/`)
 

@@ -79,6 +79,8 @@ test('setting the value already there records nothing', async () => {
 test('an agent edit is recorded as the named agent acting for the user', async () => {
   await edit({ idempotencyKey: 'agent-edit-1', actorKind: 'agent', agentName: 'ledgerfast-mcp' });
   const [event] = await asApp(sql, t.tenantId, (tx) => listEvents(tx, t.snapshotId));
+  assert.equal(typeof event!.actorName, 'string');
+  assert.ok(event!.actorName.length > 0);
   assert.deepEqual([event!.actorId, event!.actorKind, event!.agentName, event!.oldCents, event!.newCents],
     [t.userId, 'agent', 'ledgerfast-mcp', -170_000_000n, -190_000_000n]);
   await rejectsWith('invalid-input', () => edit({ idempotencyKey: 'agent-edit-2', expectedRevision: 1, actorKind: 'agent' }));

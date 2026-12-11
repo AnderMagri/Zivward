@@ -6,7 +6,7 @@ import { EngineError, formatUSD, MAX_INPUT_CENTS, parseUSD, taxAtRate } from '..
 test('parser accepts precise USD notation and rejects anything that would round silently', () => {
   for (const [text, cents] of [
     ['0', 0n], ['-0', 0n], ['-0.01', -1n], ['2.1', 210n], ['+$1,001.09', 100_109n], ['-$1,001.09', -100_109n],
-    ['.50', 50n], ['  2200  ', 220_000n], ['1,700,000.50', 170_000_050n], ['10,000,000,000,000', MAX_INPUT_CENTS],
+    ['.50', 50n], ['\u2212$1,900,000', -190_000_000n], ['  2200  ', 220_000n], ['1,700,000.50', 170_000_050n], ['10,000,000,000,000', MAX_INPUT_CENTS],
   ] as const) {
     assert.equal(parseUSD(text), cents, text);
   }
@@ -33,4 +33,10 @@ test('tax rounds half up to the cent after a $0 floor', () => {
   assert.equal(taxAtRate(1_124_999_950n, 2100), 236_249_990n); // 2,362,499.895 → 2,362,499.90
   assert.equal(taxAtRate(1_124_999_949n, 2100), 236_249_989n); // 2,362,499.8893 → 2,362,499.89
   assert.throws(() => taxAtRate(100n, 21.5), EngineError);
+});
+
+test('every formatted amount parses back to the same cents', () => {
+  for (const cents of [0n, 1n, -1n, 99n, -100n, 190_000_000n, -190_000_050n, MAX_INPUT_CENTS, -MAX_INPUT_CENTS]) {
+    assert.equal(parseUSD(formatUSD(cents)), cents, formatUSD(cents));
+  }
 });

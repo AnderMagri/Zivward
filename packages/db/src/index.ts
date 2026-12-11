@@ -15,6 +15,7 @@ export {
   createSnapshot,
   createTenant,
   getSnapshot,
+  getTenantName,
   getUser,
   listEvents,
   listSnapshots,

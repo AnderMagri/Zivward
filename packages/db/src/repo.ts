@@ -58,6 +58,7 @@ export interface StoredCheck {
 export interface SnapshotView {
   readonly id: string;
   readonly companyId: string;
+  readonly companyName: string;
   readonly periodEnd: string;
   readonly basis: Basis;
   readonly label: string;
@@ -107,6 +108,8 @@ export interface EditEvent {
   readonly oldCents: bigint;
   readonly newCents: bigint;
   readonly actorId: string;
+  /** The editor's display name, for the audit log. */
+  readonly actorName: string;
   readonly actorKind: 'user' | 'agent';
   readonly agentName: string | null;
   readonly createdAt: string;
@@ -185,6 +188,12 @@ export async function getUser(tx: Sql, userId: string): Promise<{ id: string; em
   );
   const row = rows[0];
   return row ? { id: row.id, email: row.email, displayName: row.display_name, role: row.role } : null;
+}
+
+/** The current tenant's display name. */
+export async function getTenantName(tx: Sql): Promise<string | null> {
+  const { rows } = await tx.query<{ name: string }>('SELECT name FROM ledgerfast.tenants');
+  return rows[0]?.name ?? null;
 }
 
 export async function createCompany(tx: Sql, input: { readonly name: string }): Promise<string> {
@@ -334,9 +343,11 @@ export async function getSnapshot(tx: Sql, snapshotId: string): Promise<Snapshot
     [snapshotId],
   );
   const { result, check } = await resultAt(tx, snapshotId, snapshot.revision);
+  const company = await tx.query<{ name: string }>('SELECT name FROM ledgerfast.companies WHERE id = $1', [snapshot.company_id]);
   return {
     id: snapshot.id,
     companyId: snapshot.company_id,
+    companyName: company.rows[0]?.name ?? '',
     periodEnd: snapshot.period_end,
     basis: snapshot.basis,
     label: snapshot.label,
@@ -530,16 +541,18 @@ export async function listEvents(tx: Sql, snapshotId: string): Promise<EditEvent
   if (!isUuid(snapshotId)) return [];
   const { rows } = await tx.query<{
     revision: number; adjustment_id: string; old_cents: string; new_cents: string;
-    actor_id: string; actor_kind: 'user' | 'agent'; agent_name: string | null; created_at: string;
+    actor_id: string; actor_name: string; actor_kind: 'user' | 'agent'; agent_name: string | null; created_at: string;
   }>(
-    `SELECT revision, adjustment_id, old_cents::text AS old_cents, new_cents::text AS new_cents, actor_id, actor_kind, agent_name,
-       ${ISO('created_at')} AS created_at
-     FROM ledgerfast.edit_events WHERE snapshot_id = $1 ORDER BY revision`,
+    `SELECT e.revision, e.adjustment_id, e.old_cents::text AS old_cents, e.new_cents::text AS new_cents, e.actor_id,
+       u.display_name AS actor_name, e.actor_kind, e.agent_name, ${ISO('e.created_at')} AS created_at
+     FROM ledgerfast.edit_events e
+     JOIN ledgerfast.users u ON u.tenant_id = e.tenant_id AND u.id = e.actor_id
+     WHERE e.snapshot_id = $1 ORDER BY e.revision`,
     [snapshotId],
   );
   return rows.map((r) => ({
     revision: r.revision, adjustmentId: r.adjustment_id, oldCents: BigInt(r.old_cents), newCents: BigInt(r.new_cents),
-    actorId: r.actor_id, actorKind: r.actor_kind, agentName: r.agent_name, createdAt: r.created_at,
+    actorId: r.actor_id, actorName: r.actor_name, actorKind: r.actor_kind, agentName: r.agent_name, createdAt: r.created_at,
   }));
 }
 

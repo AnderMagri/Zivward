@@ -104,6 +104,7 @@ test('Atlas through the API: figures as exact strings, verified, and the $1.9M e
   assert.equal(read.status, 200);
   assert.equal(read.etag, '"0"');
   assert.equal(read.json.verified, true);
+  assert.equal(read.json.companyName, 'Atlas Auto Parts');
   assert.equal(read.json.result.figures.cents.illustrativeTax, '236250000');
   assert.equal(read.json.result.figures.display.illustrativeTax, '$2,362,500');
 
@@ -230,4 +231,14 @@ test('development tokens need an explicit opt-in and never run in production', (
     process.env.LEDGERFAST_DEV_AUTH = saved.dev;
     if (saved.env === undefined) delete process.env.NODE_ENV; else process.env.NODE_ENV = saved.env;
   }
+});
+
+test('who am I: the signed-in user, role and firm, never another tenant', async () => {
+  const me = await call('GET', '/v1/me', TOKENS.alphaReviewer);
+  assert.equal(me.status, 200);
+  assert.deepEqual([me.json.displayName, me.json.role, me.json.tenantName, me.json.actorKind, me.json.agentName], ['Reviewer', 'reviewer', 'Alpha', 'user', null]);
+  const agent = await call('GET', '/v1/me', TOKENS.alphaAgent);
+  assert.deepEqual([agent.json.role, agent.json.actorKind, agent.json.agentName], ['preparer', 'agent', 'ledgerfast-mcp']);
+  assert.equal((await call('GET', '/v1/me', TOKENS.bravoAdmin)).json.tenantName, 'Bravo');
+  assert.equal((await call('GET', '/v1/me', null)).status, 401);
 });

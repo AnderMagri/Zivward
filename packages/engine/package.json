@@ -5,7 +5,8 @@
   "description": "Deterministic integer-cent tax engine with an independent recheck. Pure TypeScript: no I/O, no Node or browser APIs.",
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./money": "./src/money.ts"
   },
   "scripts": {
     "test": "node --test \"test/**/*.test.ts\"",

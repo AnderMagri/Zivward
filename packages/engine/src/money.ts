@@ -27,9 +27,12 @@ export function isStorable(cents: Cents): boolean {
   return cents <= MAX_STORABLE_CENTS && cents >= -MAX_STORABLE_CENTS;
 }
 
-const USD_TEXT = /^([+-]?)\$?(?:(\d+|\d{1,3}(?:,\d{3})+)(?:\.(\d{1,2}))?|\.(\d{1,2}))$/;
+const USD_TEXT = /^([+\-\u2212]?)\$?(?:(\d+|\d{1,3}(?:,\d{3})+)(?:\.(\d{1,2}))?|\.(\d{1,2}))$/;
 
-/** Parse a USD amount typed by a person. Text in, cents out: never via a floating-point number. */
+/**
+ * Parse a USD amount typed by a person. Text in, cents out: never via a floating-point number.
+ * Accepts the true minus sign (U+2212) that formatUSD prints, so a displayed amount can be pasted back.
+ */
 export function parseUSD(text: string): Cents {
   if (typeof text !== 'string') {
     throw new EngineError('invalid-amount-text', 'Enter a USD amount as text.');
@@ -41,7 +44,7 @@ export function parseUSD(text: string): Cents {
   const dollars = (match[2] ?? '0').replaceAll(',', '');
   const minor = (match[3] ?? match[4] ?? '').padEnd(2, '0');
   const magnitude = BigInt(dollars) * 100n + BigInt(minor);
-  return assertCents(match[1] === '-' ? -magnitude : magnitude, 'Amount');
+  return assertCents(match[1] === '-' || match[1] === '\u2212' ? -magnitude : magnitude, 'Amount');
 }
 
 /**

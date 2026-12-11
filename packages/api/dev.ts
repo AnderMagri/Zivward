@@ -71,7 +71,7 @@ if (!dev) {
 
 const authenticate = devTokenAuth(new Map(Object.entries(dev.tokens).map(([token, { role: _role, ...identity }]) => [token, identity])));
 const server = createApi({ sql, authenticate, dbRole: 'ledgerfast_app' });
-const port = smoke ? 0 : Number(process.env.PORT ?? 8787);
+const port = smoke ? 0 : Number(process.env.LEDGERFAST_API_PORT ?? 8787);
 await new Promise<void>((resolve) => server.listen(port, '127.0.0.1', resolve));
 const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 

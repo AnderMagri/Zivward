@@ -52,7 +52,7 @@ Rough size: about 5 engineers and 2 tax CPAs for 12–18 months to reach a feder
 - [ ] Login with single sign-on (OIDC/SAML). Roles exist (admin, reviewer, preparer, viewer) and are enforced by the API; today only development tokens authenticate.
 - [x] Audit-log replay: rebuilds every revision from source rows and events and compares every stored figure and fingerprint; tests show tampering is detected.
 - [ ] Recheck run in a worker for large books; “verified” shown only when the verified version equals the displayed version.
-- [ ] React UI shell reusing the prototype’s one-screen layout and trace.
+- [x] React UI shell reusing the prototype’s one-screen layout and trace (`packages/web`, Vite and React 19): snapshot list, review workspace with the bridge, calculation trail, audit log, audit replay and trial balance; revision-checked, idempotent edits with a conflict path; figures withheld unless verified; WCAG AA contrast in both themes and a phone layout. Signs in with development identities until single sign-on lands.
 - [ ] CI running type checks, tests and the benchmark on every change, including the database tests against a real PostgreSQL server (not only PGlite) with several connections, to exercise row locking under true concurrency.
 - [ ] Production database adapter (`node-postgres`) and secrets handling; deployment target chosen.
 

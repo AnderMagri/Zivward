@@ -10,9 +10,12 @@
   },
   "scripts": {
     "test": "npm test --workspaces",
-    "typecheck": "tsc -p packages/engine && tsc -p packages/engine/tsconfig.test.json && tsc -p packages/db && tsc -p packages/api",
+    "typecheck": "tsc -p packages/engine && tsc -p packages/engine/tsconfig.test.json && tsc -p packages/db && tsc -p packages/api && tsc -p packages/web",
     "test:prototype": "cd ledgerfast && node --test test.cjs data-test.cjs ui-test.cjs import-test.cjs intake-test.cjs rule-status-test.cjs rules-check-test.cjs scenario-test.cjs workbook-test.cjs state-model-test.cjs state-ui-test.cjs paths-test.cjs verifier-test.cjs",
-    "dev": "npm run dev --workspace @zivward/api"
+    "dev": "node scripts/dev.ts",
+    "dev:api": "npm run dev --workspace @zivward/api",
+    "dev:web": "npm run dev --workspace @zivward/web",
+    "build": "npm run build --workspace @zivward/web"
   },
   "devDependencies": {
     "@types/node": "24.19.5",

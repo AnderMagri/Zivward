@@ -13,6 +13,7 @@ import {
   createSnapshot,
   DbError,
   getSnapshot,
+  getTenantName,
   getUser,
   listEvents,
   listSnapshots,
@@ -115,6 +116,7 @@ function snapshotBody(view: SnapshotView) {
   return {
     id: view.id,
     companyId: view.companyId,
+    companyName: view.companyName,
     periodEnd: view.periodEnd,
     basis: view.basis,
     label: view.label,
@@ -189,6 +191,18 @@ async function route(options: ApiOptions, identity: Identity, request: IncomingM
   return withTenant(options.sql, identity.tenantId, async (tx): Promise<Reply> => {
     const user = await getUser(tx, identity.userId);
     if (!user) throw new HttpError(401, 'unauthenticated', 'Sign in again.');
+
+    if (method === 'GET' && path === '/v1/me') {
+      return reply(200, {
+        userId: user.id,
+        displayName: user.displayName,
+        email: user.email,
+        role: user.role,
+        actorKind: identity.actorKind,
+        agentName: identity.agentName ?? null,
+        tenantName: await getTenantName(tx),
+      });
+    }
 
     if (method === 'POST' && path === '/v1/companies') {
       requireRole(user.role, CAN_EDIT);
