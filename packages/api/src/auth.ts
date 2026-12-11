@@ -25,11 +25,13 @@ export function bearerToken(request: IncomingMessage): string | null {
 const digest = (token: string) => createHash('sha256').update(token, 'utf8').digest();
 
 /**
- * Development only: fixed bearer tokens mapped to identities. Refuses to run with NODE_ENV=production.
+ * Development only: fixed bearer tokens mapped to identities. Runs only when explicitly enabled with
+ * LEDGERFAST_DEV_AUTH=1, and never with NODE_ENV=production, so a deployment that forgets NODE_ENV stays closed.
  * Production replaces this with single sign-on (OIDC/SAML) and short-lived tokens (Phase 0 checklist).
  */
 export function devTokenAuth(tokens: ReadonlyMap<string, Identity>): Authenticate {
   if (process.env.NODE_ENV === 'production') throw new Error('Development tokens are disabled in production.');
+  if (process.env.LEDGERFAST_DEV_AUTH !== '1') throw new Error('Development tokens are off. Set LEDGERFAST_DEV_AUTH=1 to use them locally.');
   const entries = [...tokens].map(([token, identity]) => ({ hash: digest(token), identity }));
   return async (request) => {
     const token = bearerToken(request);

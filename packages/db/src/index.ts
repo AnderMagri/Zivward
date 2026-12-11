@@ -8,6 +8,7 @@ export { withTenant, isUuid, type Sql, type DbRole, type TxOptions } from './sql
 export { DbError, type DbErrorCode } from './errors.ts';
 export { sourceHash, inputHash } from './hash.ts';
 export {
+  accountTotals,
   addUser,
   applyEdit,
   createCompany,
@@ -16,8 +17,10 @@ export {
   getSnapshot,
   getUser,
   listEvents,
+  listSnapshots,
   replaySnapshot,
   type AccountInput,
+  type AccountTotal,
   type AdjustmentInput,
   type Basis,
   type EditEvent,
@@ -26,6 +29,7 @@ export {
   type ReplayReport,
   type RowInput,
   type SnapshotInput,
+  type SnapshotSummary,
   type SnapshotView,
   type StoredCheck,
   type StoredResult,

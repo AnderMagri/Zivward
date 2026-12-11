@@ -7,12 +7,13 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
 import { fileURLToPath } from 'node:url';
 import { PGlite } from '@electric-sql/pglite';
-import { addUser, bootstrapRoles, createCompany, createSnapshot, createTenant, migrate, withTenant } from '@zivward/db';
+import { addUser, bootstrapRoles, createCompany, createSnapshot, createTenant, getSnapshot, migrate, withTenant } from '@zivward/db';
 import { fromPGlite } from '@zivward/db/pglite';
 import * as atlas from '../engine/test/fixtures/atlas.ts';
 import { createApi, devTokenAuth, type Identity } from './src/index.ts';
 
 const smoke = process.argv.includes('--smoke');
+process.env.LEDGERFAST_DEV_AUTH = '1'; // this runner is local-only by design; devTokenAuth still refuses NODE_ENV=production
 const dataDir = fileURLToPath(new URL('../../.data/', import.meta.url));
 const tokensFile = `${dataDir}dev-tokens.json`;
 
@@ -52,10 +53,18 @@ async function seed(): Promise<DevTokens> {
   }, { role: 'ledgerfast_app' });
 }
 
-let dev: DevTokens;
-if (!smoke && existsSync(tokensFile)) {
-  dev = JSON.parse(readFileSync(tokensFile, 'utf8')) as DevTokens;
-} else {
+/** Saved tokens are reused only if their demo tenant and snapshot still exist (the database may have been reset). */
+async function savedTokens(): Promise<DevTokens | null> {
+  if (smoke || !existsSync(tokensFile)) return null;
+  const saved = JSON.parse(readFileSync(tokensFile, 'utf8')) as DevTokens;
+  const first = Object.values(saved.tokens)[0];
+  if (!first) return null;
+  const found = await withTenant(sql, first.tenantId, (tx) => getSnapshot(tx, saved.snapshotId), { role: 'ledgerfast_app' });
+  return found ? saved : null;
+}
+
+let dev = await savedTokens();
+if (!dev) {
   dev = await seed();
   if (!smoke) writeFileSync(tokensFile, JSON.stringify(dev, null, 2), { mode: 0o600 });
 }

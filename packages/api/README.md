@@ -16,11 +16,13 @@ The LedgeFast HTTP API (Phase 0). Node's built-in `http` server; no web framewor
 | Method and path | Role | Purpose |
 | --- | --- | --- |
 | `GET /v1/health` | none | Engine and rules versions |
+| `GET /v1/snapshots` | any | The tenant's snapshots with `verified`; `truncated` when more than 200 exist |
 | `POST /v1/companies` | preparer, admin | Create a company |
 | `POST /v1/snapshots` | preparer, admin | Create a snapshot from accounts, ledger rows and adjustments |
 | `GET /v1/snapshots/:id` | any | Current figures, adjustments, recheck and `verified`; `ETag` is the revision |
 | `POST /v1/snapshots/:id/edits` | preparer, admin | Change one adjustment (`{ "adjustmentId", "cents" }`) |
 | `GET /v1/snapshots/:id/events` | any | The audit log |
+| `GET /v1/snapshots/:id/accounts` | any | Per-account totals of the ledger rows (trial balance) |
 | `GET /v1/snapshots/:id/replay` | reviewer, admin | Rebuild every revision and report mismatches |
 
 ## Local development
@@ -29,8 +31,8 @@ The LedgeFast HTTP API (Phase 0). Node's built-in `http` server; no web framewor
 npm run dev
 ```
 
-Starts the API on `http://127.0.0.1:8787` with PostgreSQL in-process (PGlite) stored in `.data/pglite`. The first run creates a demo tenant with the Atlas sample and writes development tokens to `.data/dev-tokens.json` (git-ignored). Development tokens are refused when `NODE_ENV=production`; single sign-on replaces them.
+Starts the API on `http://127.0.0.1:8787` with PostgreSQL in-process (PGlite) stored in `.data/pglite`. The first run creates a demo tenant with the Atlas sample and writes development tokens to `.data/dev-tokens.json` (git-ignored). Development tokens work only when `LEDGERFAST_DEV_AUTH=1` (the dev runner sets it) and never with `NODE_ENV=production`; single sign-on replaces them.
 
 ## Tests
 
-`npm test` runs 9 tests that call the server over HTTP: authentication, roles, cross-tenant 404s, revision and idempotency headers, money validation, agent attribution and error handling.
+`npm test` runs 11 tests that call the server over HTTP: authentication, roles, cross-tenant 404s, revision and idempotency headers, money validation, agent attribution and error handling.

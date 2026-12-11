@@ -18,6 +18,7 @@ const TOKENS = {
   stale: 'dev-deleted-user-token-0001',
 } as const;
 
+process.env.LEDGERFAST_DEV_AUTH = '1';
 let base = '';
 let close: () => Promise<void>;
 before(async () => {
@@ -118,6 +119,8 @@ test('Atlas through the API: figures as exact strings, verified, and the $1.9M e
   assert.equal(retry.status, 200);
   assert.equal(retry.json.outcome, 'replayed');
   assert.equal(retry.json.revision, 1);
+  assert.equal(retry.json.currentRevision, 1);
+  assert.equal(retry.etag, '"1"');
 
   const stale = await edit(id, TOKENS.alphaAdmin, 0, 'api-edit-0002', { adjustmentId: 'tax-dep', cents: '-100000000' });
   assert.equal(stale.status, 409);
@@ -188,10 +191,43 @@ test('malformed requests get clear 4xx errors and never leak internals', async (
   const notJson = await fetch(`${base}/v1/companies`, { method: 'POST', headers: { authorization: `Bearer ${TOKENS.alphaPreparer}`, 'content-type': 'text/plain' }, body: 'x' });
   assert.equal(notJson.status, 415);
   assert.equal((await call('GET', '/v1/nowhere', TOKENS.alphaViewer)).status, 404);
+  const unknownPost = await fetch(`${base}/v1/nowhere`, { method: 'POST', headers: { authorization: `Bearer ${TOKENS.alphaPreparer}`, 'content-type': 'text/plain' }, body: 'x' });
+  assert.equal(unknownPost.status, 404, 'an unknown POST path is a 404 before the body is read');
+  const nul = await call('POST', '/v1/companies', TOKENS.alphaPreparer, { name: 'Bad\u0000Co' });
+  assert.equal(nul.status, 422);
+  assert.equal(nul.json.error.code, 'invalid-field');
   assert.equal((await call('GET', '/v1/snapshots/not-a-uuid', TOKENS.alphaViewer)).status, 404);
   const tooBig = await call('POST', '/v1/companies', TOKENS.alphaPreparer, { name: 'x'.repeat(40 * 1024 * 1024) });
   assert.equal(tooBig.status, 413);
   const invalid = await call('POST', '/v1/snapshots', TOKENS.alphaPreparer, { ...atlasBody(crypto.randomUUID()), periodEnd: '2025-13-45' });
   assert.equal(invalid.status, 422);
   assert.doesNotMatch(JSON.stringify(invalid.json), /ledgerfast\.|SELECT|INSERT|stack/i);
+});
+
+test('the snapshot list and account totals are tenant-scoped', async () => {
+  const id = await newAtlas();
+  const list = await call('GET', '/v1/snapshots', TOKENS.alphaViewer);
+  assert.equal(list.status, 200);
+  assert.ok(list.json.snapshots.some((x: any) => x.id === id && x.verified === true && x.companyName === 'Atlas Auto Parts'));
+  assert.equal(list.json.truncated, false);
+  const bravo = await call('GET', '/v1/snapshots', TOKENS.bravoAdmin);
+  assert.ok(!bravo.json.snapshots.some((x: any) => x.id === id));
+  const accounts = await call('GET', `/v1/snapshots/${id}/accounts`, TOKENS.alphaViewer);
+  assert.deepEqual(accounts.json.accounts.find((a: any) => a.id === '5400'),
+    { id: '5400', name: 'Book depreciation', kind: 'expense', rows: 11, cents: '140000000', display: '$1,400,000' });
+  assert.equal((await call('GET', `/v1/snapshots/${id}/accounts`, TOKENS.bravoAdmin)).status, 404);
+});
+
+test('development tokens need an explicit opt-in and never run in production', () => {
+  const saved = { dev: process.env.LEDGERFAST_DEV_AUTH, env: process.env.NODE_ENV };
+  try {
+    delete process.env.LEDGERFAST_DEV_AUTH;
+    assert.throws(() => devTokenAuth(new Map()), /LEDGERFAST_DEV_AUTH/);
+    process.env.LEDGERFAST_DEV_AUTH = '1';
+    process.env.NODE_ENV = 'production';
+    assert.throws(() => devTokenAuth(new Map()), /production/);
+  } finally {
+    process.env.LEDGERFAST_DEV_AUTH = saved.dev;
+    if (saved.env === undefined) delete process.env.NODE_ENV; else process.env.NODE_ENV = saved.env;
+  }
 });

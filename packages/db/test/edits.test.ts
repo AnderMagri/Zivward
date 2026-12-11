@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { beforeEach, test } from 'node:test';
 import { MAX_INPUT_CENTS } from '@zivward/engine';
-import { applyEdit, createSnapshot, getSnapshot, listEvents, type EditInput, type Sql } from '../src/index.ts';
+import { accountTotals, applyEdit, createSnapshot, getSnapshot, listEvents, listSnapshots, type EditInput, type Sql } from '../src/index.ts';
 import { asApp, atlasSnapshot, freshDb, rejectsWith, tenantWithAtlas } from './helpers.ts';
 
 let sql: Sql;
@@ -108,4 +108,37 @@ test('invalid books are refused before anything is written', async () => {
   }
   const { rows } = await asApp(sql, t.tenantId, (tx) => tx.query<{ n: number }>('SELECT count(*)::int AS n FROM ledgerfast.snapshots'));
   assert.equal(rows[0]!.n, 1);
+});
+
+test('the snapshot list and account totals reflect the books and the verified state', async () => {
+  await edit({ idempotencyKey: 'list-edit-1' });
+  const { snapshots: [summary, ...others], truncated } = await asApp(sql, t.tenantId, (tx) => listSnapshots(tx));
+  assert.equal(others.length, 0);
+  assert.equal(truncated, false);
+  assert.deepEqual([summary!.id, summary!.companyName, summary!.periodEnd, summary!.revision, summary!.verified],
+    [t.snapshotId, 'Alpha Auto Parts', '2025-12-31', 1, true]);
+  const totals = await asApp(sql, t.tenantId, (tx) => accountTotals(tx, t.snapshotId));
+  assert.equal(totals!.length, 18);
+  assert.deepEqual(totals!.find((a) => a.id === '4000'), { id: '4000', name: 'Auto-parts sales', kind: 'revenue', rows: 11, cents: 7_200_000_000n });
+  assert.equal(await asApp(sql, t.tenantId, (tx) => accountTotals(tx, crypto.randomUUID())), null);
+});
+
+test('text that PostgreSQL would reject or rewrite is refused before anything is written', async () => {
+  const good = atlasSnapshot(t.companyId, t.userId);
+  for (const bad of [
+    { ...good, label: 'Q4\u0000' },
+    { ...good, accounts: good.accounts.map((a, i) => (i === 0 ? { ...a, name: 'Cash\ud800' } : a)) },
+    { ...good, adjustments: good.adjustments.map((a, i) => (i === 0 ? { ...a, label: 'x\u001b[31m' } : a)) },
+  ]) {
+    await rejectsWith('invalid-input', () => asApp(sql, t.tenantId, (tx) => createSnapshot(tx, bad)));
+  }
+  const ok = await asApp(sql, t.tenantId, (tx) => createSnapshot(tx, { ...good, label: 'Émile 🚗 review' }));
+  assert.equal(ok.verified, true);
+});
+
+test('a retried edit reports both its own revision and the current one', async () => {
+  await edit({ idempotencyKey: 'retry-edit-1', cents: -180_000_000n });
+  await edit({ idempotencyKey: 'retry-edit-2', expectedRevision: 1, cents: -175_000_000n });
+  const retry = await edit({ idempotencyKey: 'retry-edit-1', cents: -180_000_000n });
+  assert.deepEqual([retry.outcome, retry.revision, retry.currentRevision], ['replayed', 1, 2]);
 });

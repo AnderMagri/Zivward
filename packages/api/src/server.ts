@@ -7,6 +7,7 @@
  */
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import {
+  accountTotals,
   applyEdit,
   createCompany,
   createSnapshot,
@@ -14,6 +15,7 @@ import {
   getSnapshot,
   getUser,
   listEvents,
+  listSnapshots,
   replaySnapshot,
   withTenant,
   type Basis,
@@ -61,10 +63,14 @@ function cents(value: unknown, what: string): bigint {
   return amount;
 }
 
+// Control characters and unpaired surrogates: PostgreSQL rejects NUL, and the driver rewrites unpaired surrogates,
+// so the stored text would no longer match its fingerprint.
+const UNSAFE_TEXT = /[\p{Cc}\p{Cs}]/u;
 function text(value: unknown, what: string, max = 200, min = 1): string {
   if (typeof value !== 'string' || value.length < min || value.length > max) {
     throw new HttpError(422, 'invalid-field', `${what} must be text of ${min}–${max} characters.`);
   }
+  if (UNSAFE_TEXT.test(value)) throw new HttpError(422, 'invalid-field', `${what} contains control characters or invalid Unicode.`);
   return value;
 }
 
@@ -157,7 +163,7 @@ function idempotencyKey(request: IncomingMessage): string {
 
 // ------------------------------------------------------------------------------------------------ routes
 
-const SNAPSHOT_PATH = /^\/v1\/snapshots\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:\/(edits|events|replay))?$/;
+const SNAPSHOT_PATH = /^\/v1\/snapshots\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:\/(edits|events|replay|accounts))?$/;
 
 function requireRole(role: UserRole, allowed: readonly UserRole[]): void {
   if (!allowed.includes(role)) throw new HttpError(403, 'forbidden', 'Your role does not allow this action.');
@@ -174,9 +180,11 @@ const reply = (status: number, body: unknown, headers?: Record<string, string>):
 async function route(options: ApiOptions, identity: Identity, request: IncomingMessage, path: string): Promise<Reply> {
   const method = request.method ?? 'GET';
   const limit = options.maxBodyBytes ?? 32 * 1024 * 1024;
+  const snapshotMatch = SNAPSHOT_PATH.exec(path);
+  const postsTo = path === '/v1/companies' || path === '/v1/snapshots' || (snapshotMatch !== null && snapshotMatch[2] === 'edits');
+  if (method === 'POST' && !postsTo) throw new HttpError(404, 'not-found', 'No such endpoint.');
   // Read the body before opening a transaction, so a slow client never holds a database connection.
   const body = method === 'POST' ? await readJson(request, limit) : {};
-  const snapshotMatch = SNAPSHOT_PATH.exec(path);
 
   return withTenant(options.sql, identity.tenantId, async (tx): Promise<Reply> => {
     const user = await getUser(tx, identity.userId);
@@ -186,6 +194,10 @@ async function route(options: ApiOptions, identity: Identity, request: IncomingM
       requireRole(user.role, CAN_EDIT);
       const id = await createCompany(tx, { name: text(body.name, 'name') });
       return reply(201, { id });
+    }
+
+    if (method === 'GET' && path === '/v1/snapshots') {
+      return reply(200, await listSnapshots(tx));
     }
 
     if (method === 'POST' && path === '/v1/snapshots') {
@@ -228,6 +240,11 @@ async function route(options: ApiOptions, identity: Identity, request: IncomingM
         const events = await listEvents(tx, snapshotId);
         return reply(200, { events: events.map((e) => ({ ...e, oldCents: e.oldCents.toString(), newCents: e.newCents.toString() })) });
       }
+      if (method === 'GET' && action === 'accounts') {
+        const totals = await accountTotals(tx, snapshotId);
+        if (!totals) throw new HttpError(404, 'not-found', 'Snapshot not found.');
+        return reply(200, { accounts: totals.map((a) => ({ ...a, cents: a.cents.toString(), display: formatUSD(a.cents) })) });
+      }
       if (method === 'GET' && action === 'replay') {
         requireRole(user.role, CAN_AUDIT);
         return reply(200, await replaySnapshot(tx, snapshotId));
@@ -247,11 +264,14 @@ async function route(options: ApiOptions, identity: Identity, request: IncomingM
         const status = outcome.outcome === 'applied' ? 201 : 200;
         return reply(status, {
           outcome: outcome.outcome,
+          // The revision this edit produced (for a replay, the original one). The ETag is always the snapshot's
+          // current revision, so a client can edit again from it.
           revision: outcome.revision,
+          currentRevision: outcome.currentRevision,
           result: { ...outcome.result, figures: money(outcome.result.figures) },
           check: outcome.check,
           verified: outcome.check?.status === 'matched' && outcome.check.revision === outcome.revision,
-        }, { etag: etag(outcome.revision) });
+        }, { etag: etag(outcome.currentRevision) });
       }
     }
     throw new HttpError(404, 'not-found', 'No such endpoint.');
@@ -291,7 +311,7 @@ export function createApi(options: ApiOptions): Server {
       }
       // Never echo internal errors (SQL, stack traces) to the client.
       console.error('Unhandled API error', error);
-      return send(response, 500, { error: { code: 'internal', message: 'Something went wrong. The change was not saved.' } });
+      return send(response, 500, { error: { code: 'internal', message: 'Something went wrong. Nothing was changed.' } });
     }
   });
 }

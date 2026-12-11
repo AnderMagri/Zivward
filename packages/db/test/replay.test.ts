@@ -62,3 +62,12 @@ test('replay detects a source row changed behind the application', async () => {
   assert.equal(report.sourceHashMatches, false);
   assert.deepEqual([...new Set(report.mismatches.map((m) => m.field))], ['input_hash'], 'a balance-sheet change alters no figure, but the fingerprint catches it');
 });
+
+test('replay reports an audit-log entry changed behind the application instead of failing', async () => {
+  const { pg, sql } = await freshDb();
+  const t = await tenantWithAtlas(sql, 'Alpha');
+  await editHistory(sql, t, 5);
+  await tamper(pg, 'edit_events', `UPDATE ledgerfast.edit_events SET old_cents = old_cents + 1 WHERE revision = 3`);
+  const report = await asApp(sql, t.tenantId, (tx) => replaySnapshot(tx, t.snapshotId));
+  assert.deepEqual(report.mismatches.map((m) => [m.revision, m.field]), [[3, 'edit_event']]);
+});

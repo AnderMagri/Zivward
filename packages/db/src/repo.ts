@@ -88,9 +88,15 @@ export interface EditInput {
 }
 
 export interface EditOutcome {
-  /** applied: new revision. unchanged: value already set, nothing recorded. replayed: retry of an earlier request. */
+  /**
+   * applied: new revision. replayed: retry of an earlier applied request (its original result).
+   * unchanged: the value was already set; nothing is recorded, so a retry after someone else's edit is a conflict.
+   */
   readonly outcome: 'applied' | 'unchanged' | 'replayed';
+  /** The revision this request produced or found. */
   readonly revision: number;
+  /** The snapshot's revision now; differs from `revision` only for a replay of an older edit. */
+  readonly currentRevision: number;
   readonly result: StoredResult;
   readonly check: StoredCheck | null;
 }
@@ -126,6 +132,14 @@ function engine<T>(run: () => T): T {
   } catch (error) {
     if (error instanceof EngineError) throw new DbError('invalid-input', `${error.code}: ${error.message}`);
     throw error;
+  }
+}
+
+// PostgreSQL text cannot hold NUL, and drivers rewrite unpaired surrogates, which would break the source fingerprint.
+const UNSAFE_TEXT = /[\p{Cc}\p{Cs}]/u;
+function requireCleanText(values: Iterable<string | undefined>, what: string): void {
+  for (const value of values) {
+    if (value !== undefined && UNSAFE_TEXT.test(value)) throw new DbError('invalid-input', `${what} contain control characters or invalid Unicode.`);
   }
 }
 
@@ -187,6 +201,10 @@ export async function createSnapshot(tx: Sql, input: SnapshotInput): Promise<Sna
   requireUuid(input.companyId, 'Company');
   requireUuid(input.createdBy, 'User');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(input.periodEnd)) throw new DbError('invalid-input', 'Period end must be YYYY-MM-DD.');
+  requireCleanText([input.label], 'The label must not');
+  requireCleanText(input.accounts.flatMap((a) => [a.id, a.name]), 'Account IDs and names must not');
+  requireCleanText(input.rows.flatMap((r) => [r.account, r.region]), 'Ledger rows must not');
+  requireCleanText(input.adjustments.flatMap((a) => [a.id, a.label]), 'Adjustment IDs and labels must not');
   // The engine validates accounts, rows, amounts, adjustments and the rate before anything is written.
   const book = engine(() => createBook({ accounts: input.accounts, rows: input.rows, adjustments: input.adjustments, rateBps: input.rateBps }));
   const rows = input.rows.map((row) => ({ account: row.account, region: row.region ?? '', cents: row.cents }));
@@ -385,6 +403,73 @@ function rebuild(source: Source, upTo = source.snapshot.revision): Book {
   return book;
 }
 
+export interface SnapshotSummary {
+  readonly id: string;
+  readonly companyId: string;
+  readonly companyName: string;
+  readonly periodEnd: string;
+  readonly basis: Basis;
+  readonly label: string;
+  readonly revision: number;
+  readonly createdAt: string;
+  readonly verified: boolean;
+}
+
+/**
+ * The tenant's snapshots, newest period first, with whether the current revision's figures are verified.
+ * `truncated` says more exist than were returned. (Paging arrives with the snapshot list screen.)
+ */
+export async function listSnapshots(tx: Sql, limit = 200): Promise<{ snapshots: SnapshotSummary[]; truncated: boolean }> {
+  const take = Math.max(1, Math.min(limit, 1000));
+  const { rows } = await tx.query<{
+    id: string; company_id: string; company_name: string; period_end: string; basis: Basis; label: string;
+    revision: number; created_at: string; verified: boolean;
+  }>(
+    `SELECT s.id, s.company_id, c.name AS company_name, s.period_end::text AS period_end, s.basis, s.label, s.revision,
+       ${ISO('s.created_at')} AS created_at,
+       EXISTS (SELECT FROM ledgerfast.result_checks k
+               WHERE k.tenant_id = s.tenant_id AND k.snapshot_id = s.id AND k.revision = s.revision AND k.status = 'matched') AS verified
+     FROM ledgerfast.snapshots s
+     JOIN ledgerfast.companies c ON c.tenant_id = s.tenant_id AND c.id = s.company_id
+     ORDER BY s.period_end DESC, s.created_at DESC, s.id
+     LIMIT $1`,
+    [take + 1],
+  );
+  return {
+    snapshots: rows.slice(0, take).map((r) => ({
+      id: r.id, companyId: r.company_id, companyName: r.company_name, periodEnd: r.period_end, basis: r.basis,
+      label: r.label, revision: r.revision, createdAt: r.created_at, verified: r.verified,
+    })),
+    truncated: rows.length > take,
+  };
+}
+
+export interface AccountTotal {
+  readonly id: string;
+  readonly name: string;
+  readonly kind: AccountKind;
+  readonly rows: number;
+  readonly cents: bigint;
+}
+
+/** Per-account totals of a snapshot's ledger rows, for the trial-balance view. Null when not visible. */
+export async function accountTotals(tx: Sql, snapshotId: string): Promise<AccountTotal[] | null> {
+  if (!isUuid(snapshotId)) return null;
+  const exists = await tx.query('SELECT 1 FROM ledgerfast.snapshots WHERE id = $1', [snapshotId]);
+  if (exists.rows.length === 0) return null;
+  const { rows } = await tx.query<{ id: string; name: string; kind: AccountKind; rows: number; cents: string }>(
+    `SELECT a.account_id AS id, a.name, a.kind, count(r.line)::int AS rows, coalesce(sum(r.cents), 0)::text AS cents
+     FROM ledgerfast.snapshot_accounts a
+     LEFT JOIN ledgerfast.ledger_rows r
+       ON r.tenant_id = a.tenant_id AND r.snapshot_id = a.snapshot_id AND r.account_id = a.account_id
+     WHERE a.snapshot_id = $1
+     GROUP BY a.account_id, a.name, a.kind
+     ORDER BY a.account_id`,
+    [snapshotId],
+  );
+  return rows.map((r) => ({ id: r.id, name: r.name, kind: r.kind, rows: r.rows, cents: BigInt(r.cents) }));
+}
+
 // ---------------------------------------------------------------------------------------------- edits
 
 export async function applyEdit(tx: Sql, input: EditInput): Promise<EditOutcome> {
@@ -409,7 +494,7 @@ export async function applyEdit(tx: Sql, input: EditInput): Promise<EditOutcome>
     if (event.adjustment_id !== input.adjustmentId || BigInt(event.new_cents) !== input.cents) {
       throw new DbError('idempotency-key-reused', 'This idempotency key was already used for a different change.');
     }
-    return { outcome: 'replayed', revision: event.revision, ...(await resultAt(tx, input.snapshotId, event.revision)) };
+    return { outcome: 'replayed', revision: event.revision, currentRevision: current.revision, ...(await resultAt(tx, input.snapshotId, event.revision)) };
   }
   if (current.revision !== input.expectedRevision) {
     throw new DbError('conflict', `The snapshot changed: you edited revision ${input.expectedRevision}, it is now at ${current.revision}.`, current.revision);
@@ -420,7 +505,7 @@ export async function applyEdit(tx: Sql, input: EditInput): Promise<EditOutcome>
   const previous = engine(() => book.adjustment(input.adjustmentId));
   engine(() => book.setAdjustment(input.adjustmentId, input.cents));
   if (book.current().revision === current.revision) {
-    return { outcome: 'unchanged', revision: current.revision, ...(await resultAt(tx, input.snapshotId, current.revision)) };
+    return { outcome: 'unchanged', revision: current.revision, currentRevision: current.revision, ...(await resultAt(tx, input.snapshotId, current.revision)) };
   }
   const revision = book.current().revision;
 
@@ -438,7 +523,7 @@ export async function applyEdit(tx: Sql, input: EditInput): Promise<EditOutcome>
   }
   await recordResult(tx, input.snapshotId, source.snapshot.source_hash, book, source.adjustments.map((a) => a.id));
   await tx.query('UPDATE ledgerfast.snapshots SET revision = $2 WHERE id = $1', [input.snapshotId, revision]);
-  return { outcome: 'applied', revision, ...(await resultAt(tx, input.snapshotId, revision)) };
+  return { outcome: 'applied', revision, currentRevision: revision, ...(await resultAt(tx, input.snapshotId, revision)) };
 }
 
 export async function listEvents(tx: Sql, snapshotId: string): Promise<EditEvent[]> {
@@ -480,6 +565,12 @@ export async function replaySnapshot(tx: Sql, snapshotId: string): Promise<Repla
       const event = events.get(revision);
       if (!event) {
         mismatches.push({ revision, field: 'edit_event', stored: 'missing', recomputed: 'required' });
+        break;
+      }
+      const before = book.adjustment(event.adjustmentId);
+      if (event.oldCents !== before) {
+        // The log does not follow from the previous state: report it rather than failing the audit.
+        mismatches.push({ revision, field: 'edit_event', stored: `old ${event.oldCents}`, recomputed: `old ${before}` });
         break;
       }
       applyEvent(book, event);
