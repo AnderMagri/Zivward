@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState } from 'react';
 import type { Me } from './api.ts';
+import { Form1120 } from './Form1120.tsx';
 import { Import } from './Import.tsx';
 import { Review } from './Review.tsx';
 import { matchRoute, navigate, usePath } from './router.tsx';
@@ -61,6 +62,7 @@ function Workspace({ token, onEnd }: { readonly token: string; readonly onEnd: (
 function Screens() {
   const route = matchRoute(usePath());
   if (route.screen === 'review') return <Review key={route.snapshotId} snapshotId={route.snapshotId} />;
+  if (route.screen === 'form') return <Form1120 key={route.snapshotId} snapshotId={route.snapshotId} />;
   if (route.screen === 'list') return <SnapshotList />;
   if (route.screen === 'import') return <Import />;
   return (

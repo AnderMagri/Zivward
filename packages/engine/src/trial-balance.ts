@@ -504,7 +504,9 @@ export type BridgeLineId = (typeof BRIDGE_LINES)[number]['id'];
 export const netCents = (kind: AccountKind, debit: Cents, credit: Cents): Cents => (kind === 'revenue' ? credit - debit : debit - credit);
 
 export interface ImportedBook {
-  readonly accounts: readonly { readonly id: string; readonly name: string; readonly kind: AccountKind }[];
+  /** `typeText` is the file's own account type (for example "Other Current Asset"), kept as a hint for form-line
+      suggestions: at most 64 characters, control characters replaced by spaces. */
+  readonly accounts: readonly { readonly id: string; readonly name: string; readonly kind: AccountKind; readonly typeText: string }[];
   readonly rows: readonly { readonly account: string; readonly region: string; readonly cents: Cents }[];
   readonly adjustments: readonly { readonly id: BridgeLineId; readonly label: string; readonly cents: Cents }[];
 }
@@ -513,6 +515,16 @@ export interface ImportedBook {
  * Builds the book input. `chosen` gives the type of each account the file left untyped (and may override the file).
  * `bridge` gives the three book-to-tax amounts as positive cents. Throws if an account still has no type.
  */
+/** The file's type text cut to 64 UTF-16 units on a character boundary, without control characters. */
+function typeHint(text: string): string {
+  let out = '';
+  for (const ch of text.replace(/[\p{Cc}\p{Cs}]/gu, ' ').trim()) {
+    if (out.length + ch.length > 64) break;
+    out += ch;
+  }
+  return out.trimEnd();
+}
+
 export function toBook(tb: TrialBalance, chosen: ReadonlyMap<string, AccountKind>, bridge: Readonly<Record<BridgeLineId, Cents>>): ImportedBook {
   const kinds = new Map<string, AccountKind>();
   const missing: string[] = [];
@@ -520,7 +532,7 @@ export function toBook(tb: TrialBalance, chosen: ReadonlyMap<string, AccountKind
     const kind = chosen.get(account.id) ?? account.kind;
     if (kind === null) missing.push(account.id);
     else kinds.set(account.id, kind);
-    return { id: account.id, name: account.name, kind: kind as AccountKind };
+    return { id: account.id, name: account.name, kind: kind as AccountKind, typeText: typeHint(account.typeText) };
   });
   if (missing.length > 0) throw new Error(`Choose a type for ${missing.length === 1 ? 'account' : 'accounts'} ${missing.slice(0, 5).join(', ')}${missing.length > 5 ? ` and ${missing.length - 5} more` : ''}.`);
   return {

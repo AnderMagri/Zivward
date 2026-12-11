@@ -1,31 +1,36 @@
 /*
- * LedgeFast HTTP API (Phase 0).
+ * LedgeFast HTTP API (Phase 0, with the Phase 1 form mapping).
  *  - Every request runs in one database transaction bound to the caller's tenant; PostgreSQL enforces isolation.
  *  - Figures come only from @zivward/engine through @zivward/db. Responses say whether they are verified.
  *  - Money crosses the wire as integer cents in decimal strings, never as JSON numbers.
  *  - Edits need If-Match (the revision being edited) and Idempotency-Key; a stale revision is a 409, not an overwrite.
+ *    The same holds for the form mapping, which has its own revision per company.
  */
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import {
   accountTotals,
   applyEdit,
+  applyMappingChanges,
   createCompany,
   createSnapshot,
   DbError,
   getSnapshot,
   getTenantName,
   getUser,
+  listCompanies,
   listEvents,
   listSnapshots,
   replaySnapshot,
+  snapshotForm,
   withTenant,
   type Basis,
+  type SnapshotForm,
   type SnapshotView,
   type Sql,
   type TxOptions,
   type UserRole,
 } from '@zivward/db';
-import { ENGINE_VERSION, formatUSD, MAX_INPUT_CENTS, RULES_VERSION, type AccountKind, type Figures } from '@zivward/engine';
+import { ENGINE_VERSION, FORM_1120_2025, FORM_LINES, formatUSD, MAX_INPUT_CENTS, RULES_VERSION, type AccountKind, type Figures, type FormLine, type LineSource } from '@zivward/engine';
 import type { Authenticate, Identity } from './auth.ts';
 
 export interface ApiOptions {
@@ -133,6 +138,60 @@ function snapshotBody(view: SnapshotView) {
   };
 }
 
+const lineBody = (l: FormLine) => ({ id: l.id, schedule: l.schedule, line: l.line, label: l.label, part: l.part, accepts: l.accepts, less: l.less });
+
+/** A snapshot's accounts with their form lines. Account amounts are debit-positive, except revenue (credit-positive). */
+function mappingBody(view: SnapshotForm) {
+  return {
+    catalog: FORM_1120_2025,
+    snapshotId: view.snapshot.id,
+    companyId: view.snapshot.companyId,
+    companyName: view.snapshot.companyName,
+    periodEnd: view.snapshot.periodEnd,
+    label: view.snapshot.label,
+    revision: view.mapping.revision,
+    accounts: view.accounts.map((a) => {
+      const mapped = view.mapping.lines.get(a.id);
+      return {
+        id: a.id, name: a.name, kind: a.kind, typeText: a.typeText, rows: a.rows, cents: a.cents.toString(), display: formatUSD(a.cents),
+        line: mapped?.lineId ?? null, suggestion: a.suggestion,
+        setBy: mapped?.setBy ?? null, agentName: mapped?.agentName ?? null, setAt: mapped?.setAt ?? null,
+      };
+    }),
+    // The lines an account can go to; computed lines are listed by the form endpoint.
+    lines: FORM_LINES.filter((l) => l.accepts !== null).map(lineBody),
+  };
+}
+
+const sourceBody = (s: LineSource) => ({ kind: s.kind, id: s.id, label: s.label, cents: s.cents.toString(), display: formatUSD(s.cents) });
+
+/** The form built from the mapping. Amounts are null unless every account is mapped and every check passes; nothing at
+    all is shown from a snapshot whose figures are not verified. */
+function formBody(view: SnapshotForm) {
+  const form = view.form;
+  return {
+    catalog: FORM_1120_2025,
+    snapshotId: view.snapshot.id,
+    snapshotRevision: view.snapshot.revision,
+    mappingRevision: view.mapping.revision,
+    verified: view.snapshot.verified,
+    complete: form?.complete ?? false,
+    ready: form?.ready ?? false,
+    accounts: view.accounts.length,
+    unmapped: form?.unmapped ?? [],
+    problems: form?.problems ?? [],
+    checks: form?.checks ?? [],
+    warnings: form?.warnings ?? [],
+    lines: form
+      ? form.lines.map((l) => ({
+          ...lineBody(l.line), formula: l.formula,
+          cents: l.cents === null ? null : l.cents.toString(), display: l.cents === null ? null : formatUSD(l.cents),
+          sources: l.sources.map(sourceBody),
+        }))
+      : FORM_LINES.map((l) => ({ ...lineBody(l), formula: null, cents: null, display: null, sources: [] })),
+  };
+}
+
 function send(response: ServerResponse, status: number, body: unknown, headers: Record<string, string> = {}): void {
   const payload = JSON.stringify(body, (_k, v: unknown) => (typeof v === 'bigint' ? v.toString() : v));
   response.writeHead(status, {
@@ -165,7 +224,7 @@ function idempotencyKey(request: IncomingMessage): string {
 
 // ------------------------------------------------------------------------------------------------ routes
 
-const SNAPSHOT_PATH = /^\/v1\/snapshots\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:\/(edits|events|replay|accounts))?$/;
+const SNAPSHOT_PATH = /^\/v1\/snapshots\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:\/(edits|events|replay|accounts|mapping|form))?$/;
 
 function requireRole(role: UserRole, allowed: readonly UserRole[]): void {
   if (!allowed.includes(role)) throw new HttpError(403, 'forbidden', 'Your role does not allow this action.');
@@ -183,7 +242,7 @@ async function route(options: ApiOptions, identity: Identity, request: IncomingM
   const method = request.method ?? 'GET';
   const limit = options.maxBodyBytes ?? 32 * 1024 * 1024;
   const snapshotMatch = SNAPSHOT_PATH.exec(path);
-  const postsTo = path === '/v1/companies' || path === '/v1/snapshots' || (snapshotMatch !== null && snapshotMatch[2] === 'edits');
+  const postsTo = path === '/v1/companies' || path === '/v1/snapshots' || (snapshotMatch !== null && (snapshotMatch[2] === 'edits' || snapshotMatch[2] === 'mapping'));
   if (method === 'POST' && !postsTo) throw new HttpError(404, 'not-found', 'No such endpoint.');
   // Read the body before opening a transaction, so a slow client never holds a database connection.
   const body = method === 'POST' ? await readJson(request, limit) : {};
@@ -202,6 +261,10 @@ async function route(options: ApiOptions, identity: Identity, request: IncomingM
         agentName: identity.agentName ?? null,
         tenantName: await getTenantName(tx),
       });
+    }
+
+    if (method === 'GET' && path === '/v1/companies') {
+      return reply(200, { companies: await listCompanies(tx) });
     }
 
     if (method === 'POST' && path === '/v1/companies') {
@@ -228,7 +291,13 @@ async function route(options: ApiOptions, identity: Identity, request: IncomingM
         createdBy: user.id,
         accounts: list(body.accounts, 'accounts', 10_000).map((item, i) => {
           const a = record(item, `accounts[${i}]`);
-          return { id: text(a.id, `accounts[${i}].id`, 64), name: text(a.name, `accounts[${i}].name`, 200, 0), kind: text(a.kind, `accounts[${i}].kind`, 7) as AccountKind };
+          return {
+            id: text(a.id, `accounts[${i}].id`, 64),
+            name: text(a.name, `accounts[${i}].name`, 200, 0),
+            kind: text(a.kind, `accounts[${i}].kind`, 7) as AccountKind,
+            // The file's own account type, a hint for form-line suggestions.
+            ...(a.typeText === undefined ? {} : { typeText: text(a.typeText, `accounts[${i}].typeText`, 64, 0) }),
+          };
         }),
         rows: list(body.rows, 'rows', 1_000_000).map((item, i) => {
           const r = record(item, `rows[${i}]`);
@@ -258,6 +327,31 @@ async function route(options: ApiOptions, identity: Identity, request: IncomingM
         const totals = await accountTotals(tx, snapshotId);
         if (!totals) throw new HttpError(404, 'not-found', 'Snapshot not found.');
         return reply(200, { accounts: totals.map((a) => ({ ...a, cents: a.cents.toString(), display: formatUSD(a.cents) })) });
+      }
+      if (method === 'GET' && (action === 'mapping' || action === 'form')) {
+        const view = await snapshotForm(tx, snapshotId);
+        if (!view) throw new HttpError(404, 'not-found', 'Snapshot not found.');
+        return action === 'mapping' ? reply(200, mappingBody(view), { etag: etag(view.mapping.revision) }) : reply(200, formBody(view));
+      }
+      if (method === 'POST' && action === 'mapping') {
+        requireRole(user.role, CAN_EDIT);
+        const outcome = await applyMappingChanges(tx, {
+          snapshotId,
+          expectedRevision: ifMatchRevision(request),
+          changes: list(body.changes, 'changes', 10_000).map((item, i) => {
+            const c = record(item, `changes[${i}]`);
+            return { account: text(c.account, `changes[${i}].account`, 64), line: c.line === null ? null : text(c.line, `changes[${i}].line`, 16) };
+          }),
+          actorId: user.id,
+          actorKind: identity.actorKind,
+          ...(identity.agentName === undefined ? {} : { agentName: identity.agentName }),
+          idempotencyKey: idempotencyKey(request),
+        });
+        const view = (await snapshotForm(tx, snapshotId))!;
+        // `revision` (and the ETag) is the current mapping revision, to edit from next; `savedRevision` is the one this
+        // request produced or, for a retry, produced earlier.
+        return reply(outcome.outcome === 'applied' ? 201 : 200, { outcome: outcome.outcome, savedRevision: outcome.revision, ...mappingBody(view) },
+          { etag: etag(view.mapping.revision) });
       }
       if (method === 'GET' && action === 'replay') {
         requireRole(user.role, CAN_AUDIT);

@@ -44,6 +44,8 @@ test('figures are described as final only when the recheck matched for the revis
 test('routes', () => {
   assert.deepEqual(matchRoute('/'), { screen: 'list' });
   assert.deepEqual(matchRoute('/snapshots/abc'), { screen: 'review', snapshotId: 'abc' });
+  assert.deepEqual(matchRoute('/snapshots/abc/form'), { screen: 'form', snapshotId: 'abc' });
+  assert.deepEqual(matchRoute('/snapshots/abc/other'), { screen: 'missing' });
   assert.deepEqual(matchRoute('/snapshots/abc/'), { screen: 'review', snapshotId: 'abc' });
   assert.deepEqual(matchRoute('/elsewhere'), { screen: 'missing' });
   assert.deepEqual(matchRoute('/snapshots/%E0%A4%A'), { screen: 'missing' }, 'a malformed address does not crash the app');

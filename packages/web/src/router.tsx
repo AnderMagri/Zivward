@@ -36,4 +36,4 @@ export function Link({ to, className, children }: { readonly to: string; readonl
   );
 }
 
-export { matchRoute, snapshotPath, type Route } from './routes.ts';
+export { formPath, matchRoute, snapshotPath, type Route } from './routes.ts';

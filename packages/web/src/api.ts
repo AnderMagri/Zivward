@@ -83,9 +83,107 @@ export interface AccountTotal {
   readonly id: string;
   readonly name: string;
   readonly kind: 'revenue' | 'expense' | 'balance';
+  readonly typeText: string;
   readonly rows: number;
   readonly cents: string;
   readonly display: string;
+}
+
+export interface CompanySummary {
+  readonly id: string;
+  readonly name: string;
+  readonly snapshots: number;
+  readonly latestPeriodEnd: string | null;
+}
+
+export interface FormCatalog {
+  readonly id: string;
+  readonly form: string;
+  readonly title: string;
+  readonly taxYear: number;
+  readonly catalogNumber: string;
+  readonly printed: string;
+  readonly url: string;
+}
+
+export type FormSchedule = 'Page 1' | 'Schedule L' | 'Schedule M-2';
+
+export interface FormLineInfo {
+  readonly id: string;
+  readonly schedule: FormSchedule;
+  readonly line: string;
+  readonly label: string;
+  readonly part: 'income' | 'deductions' | 'assets' | 'liabilities' | 'retained';
+  /** The kind of account the line takes; null for a line the form computes. */
+  readonly accepts: AccountTotal['kind'] | null;
+  readonly less: boolean;
+}
+
+export interface MappedAccount {
+  readonly id: string;
+  readonly name: string;
+  readonly kind: AccountTotal['kind'];
+  readonly typeText: string;
+  readonly rows: number;
+  readonly cents: string;
+  readonly display: string;
+  /** The saved line, or null. */
+  readonly line: string | null;
+  readonly suggestion: string | null;
+  readonly setBy: string | null;
+  readonly agentName: string | null;
+  readonly setAt: string | null;
+}
+
+export interface MappingView {
+  readonly catalog: FormCatalog;
+  readonly snapshotId: string;
+  readonly companyId: string;
+  readonly companyName: string;
+  readonly periodEnd: string;
+  readonly label: string;
+  /** The company's mapping revision: send it as If-Match when saving. */
+  readonly revision: number;
+  readonly accounts: readonly MappedAccount[];
+  readonly lines: readonly FormLineInfo[];
+}
+
+export interface MappingSaved extends MappingView {
+  readonly outcome: 'applied' | 'unchanged' | 'replayed';
+  /** The revision this save produced (for a retry, produced earlier). `revision` is the current one. */
+  readonly savedRevision: number;
+}
+
+export interface LineSourceView {
+  readonly kind: 'account' | 'adjustment';
+  readonly id: string;
+  readonly label: string;
+  readonly cents: string;
+  readonly display: string;
+}
+
+export interface FormLineView extends FormLineInfo {
+  readonly formula: string | null;
+  /** Null unless the form is ready. */
+  readonly cents: string | null;
+  readonly display: string | null;
+  readonly sources: readonly LineSourceView[];
+}
+
+export interface FormView {
+  readonly catalog: FormCatalog;
+  readonly snapshotId: string;
+  readonly snapshotRevision: number;
+  readonly mappingRevision: number;
+  readonly verified: boolean;
+  readonly complete: boolean;
+  readonly ready: boolean;
+  readonly accounts: number;
+  readonly unmapped: readonly string[];
+  readonly problems: readonly { readonly account: string; readonly line: string; readonly message: string }[];
+  readonly checks: readonly { readonly id: string; readonly ok: boolean; readonly message: string }[];
+  readonly warnings: readonly string[];
+  readonly lines: readonly FormLineView[];
 }
 
 export interface EditEvent {

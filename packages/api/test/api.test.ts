@@ -67,7 +67,7 @@ const atlasBody = (companyId: string) => ({
   label: 'Atlas Auto Parts',
   rateBps: 2100,
   accounts: atlas.accounts.map(({ id, name, kind }) => ({ id, name, kind })),
-  rows: atlas.rows.map(({ account, region, cents }) => ({ account, region, cents: cents.toString() })),
+  rows: atlas.signedRows().map(({ account, region, cents }) => ({ account, region, cents: cents.toString() })),
   adjustments: atlas.adjustments.map(({ id, label, cents }) => ({ id, label, cents: cents.toString() })),
 });
 
@@ -215,7 +215,7 @@ test('the snapshot list and account totals are tenant-scoped', async () => {
   assert.ok(!bravo.json.snapshots.some((x: any) => x.id === id));
   const accounts = await call('GET', `/v1/snapshots/${id}/accounts`, TOKENS.alphaViewer);
   assert.deepEqual(accounts.json.accounts.find((a: any) => a.id === '5400'),
-    { id: '5400', name: 'Book depreciation', kind: 'expense', rows: 11, cents: '140000000', display: '$1,400,000' });
+    { id: '5400', name: 'Book depreciation', kind: 'expense', typeText: '', rows: 11, cents: '140000000', display: '$1,400,000' });
   assert.equal((await call('GET', `/v1/snapshots/${id}/accounts`, TOKENS.bravoAdmin)).status, 404);
 });
 
@@ -241,4 +241,66 @@ test('who am I: the signed-in user, role and firm, never another tenant', async 
   assert.deepEqual([agent.json.role, agent.json.actorKind, agent.json.agentName], ['preparer', 'agent', 'ledgerfast-mcp']);
   assert.equal((await call('GET', '/v1/me', TOKENS.bravoAdmin)).json.tenantName, 'Bravo');
   assert.equal((await call('GET', '/v1/me', null)).status, 401);
+});
+
+test('form mapping: suggestions, save with If-Match and a key, conflicts, roles, the form and its trace', async () => {
+  const id = await newAtlas();
+  const mapping = await call('GET', `/v1/snapshots/${id}/mapping`, TOKENS.alphaViewer);
+  assert.equal(mapping.status, 200);
+  assert.equal(mapping.etag, '"0"');
+  assert.equal(mapping.json.catalog.id, '1120-2025');
+  assert.equal(mapping.json.accounts.length, 18);
+  assert.deepEqual(mapping.json.accounts.find((a: any) => a.id === '5300'),
+    { id: '5300', name: 'Rent', kind: 'expense', typeText: '', rows: 11, cents: '120000000', display: '$1,200,000', line: null, suggestion: 'p1.16', setBy: null, agentName: null, setAt: null });
+  assert.ok(mapping.json.lines.every((l: any) => l.accepts !== null));
+
+  // Before mapping, the form is blocked and shows no amounts.
+  const blocked = await call('GET', `/v1/snapshots/${id}/form`, TOKENS.alphaViewer);
+  assert.deepEqual([blocked.json.verified, blocked.json.complete, blocked.json.ready, blocked.json.unmapped.length], [true, false, false, 18]);
+  assert.ok(blocked.json.lines.every((l: any) => l.cents === null && l.display === null));
+
+  const changes = mapping.json.accounts.map((a: any) => ({ account: a.id, line: a.suggestion ?? ({ 2200: 'L.20', 3000: 'M2.1' } as Record<string, string>)[a.id] }));
+  const save = (token: string, body: unknown, revision: string | null, key: string | null) =>
+    call('POST', `/v1/snapshots/${id}/mapping`, token, body, { ...(revision ? { 'if-match': revision } : {}), ...(key ? { 'idempotency-key': key } : {}) });
+  assert.equal((await save(TOKENS.alphaViewer, { changes }, '"0"', 'map-viewer-0001')).status, 403);
+  assert.equal((await save(TOKENS.alphaReviewer, { changes }, '"0"', 'map-reviewer-001')).status, 403);
+  assert.equal((await save(TOKENS.alphaPreparer, { changes }, null, 'map-no-revision-1')).status, 428);
+  assert.equal((await save(TOKENS.alphaPreparer, { changes }, '"0"', null)).status, 400);
+  const bad = await save(TOKENS.alphaPreparer, { changes: [{ account: '4000', line: 'p1.26' }] }, '"0"', 'map-wrong-kind-1');
+  assert.equal(bad.status, 422);
+  assert.match(bad.json.error.message, /does not take a revenue account/);
+
+  const saved = await save(TOKENS.alphaPreparer, { changes }, '"0"', 'map-first-save-1');
+  assert.equal(saved.status, 201, JSON.stringify(saved.json));
+  assert.deepEqual([saved.json.outcome, saved.json.savedRevision, saved.json.revision, saved.etag], ['applied', 1, 1, '"1"']);
+  assert.equal(saved.json.accounts.find((a: any) => a.id === '5300').setBy, 'Preparer');
+  const reused = await save(TOKENS.alphaPreparer, { changes: changes.slice(1) }, '"1"', 'map-first-save-1');
+  assert.deepEqual([reused.status, reused.json.error.code], [422, 'idempotency-key-reused']);
+  const stale = await save(TOKENS.alphaAdmin, { changes: [{ account: '5300', line: 'p1.26' }] }, '"0"', 'map-stale-0001');
+  assert.deepEqual([stale.status, stale.json.error.code, stale.json.error.currentRevision], [409, 'conflict', 1]);
+
+  // An agent's change is attributed to the agent.
+  const agent = await save(TOKENS.alphaAgent, { changes: [{ account: '5500', line: 'p1.22' }] }, '"1"', 'map-agent-00001');
+  assert.equal(agent.status, 201);
+  // A retry of the first save after the agent's: it replays revision 1 and reports the current revision, 2.
+  const retried = await save(TOKENS.alphaPreparer, { changes }, '"0"', 'map-first-save-1');
+  assert.deepEqual([retried.status, retried.json.outcome, retried.json.savedRevision, retried.json.revision, retried.etag], [200, 'replayed', 1, 2, '"2"']);
+  assert.deepEqual(['setBy', 'agentName'].map((k) => agent.json.accounts.find((a: any) => a.id === '5500')[k]), ['Preparer', 'ledgerfast-mcp']);
+
+  const form = await call('GET', `/v1/snapshots/${id}/form`, TOKENS.alphaViewer);
+  assert.deepEqual([form.json.ready, form.json.mappingRevision, form.json.checks.every((c: any) => c.ok)], [true, 2, true]);
+  const line = (lineId: string) => form.json.lines.find((l: any) => l.id === lineId);
+  assert.deepEqual([line('p1.28').cents, line('p1.28').display], ['1125000000', '$11,250,000']);
+  assert.deepEqual(line('p1.20').sources.map((s: any) => [s.kind, s.id, s.cents]),
+    [['account', '5400', '140000000'], ['adjustment', 'book-dep', '-140000000'], ['adjustment', 'tax-dep', '170000000']]);
+  assert.equal(line('L.15').cents, line('L.28').cents);
+
+  // Another tenant sees neither the mapping nor the form, and cannot save.
+  assert.equal((await call('GET', `/v1/snapshots/${id}/mapping`, TOKENS.bravoAdmin)).status, 404);
+  assert.equal((await call('GET', `/v1/snapshots/${id}/form`, TOKENS.bravoAdmin)).status, 404);
+  assert.equal((await save(TOKENS.bravoAdmin, { changes }, '"2"', 'map-bravo-00001')).status, 404);
+
+  const companies = await call('GET', '/v1/companies', TOKENS.alphaViewer);
+  assert.ok(companies.json.companies.some((c: any) => c.id === mapping.json.companyId && c.name === 'Atlas Auto Parts'));
+  assert.ok(!(await call('GET', '/v1/companies', TOKENS.bravoAdmin)).json.companies.some((c: any) => c.id === mapping.json.companyId));
 });

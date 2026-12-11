@@ -121,7 +121,7 @@ test('the snapshot list and account totals reflect the books and the verified st
     [t.snapshotId, 'Alpha Auto Parts', '2025-12-31', 1, true]);
   const totals = await asApp(sql, t.tenantId, (tx) => accountTotals(tx, t.snapshotId));
   assert.equal(totals!.length, 18);
-  assert.deepEqual(totals!.find((a) => a.id === '4000'), { id: '4000', name: 'Auto-parts sales', kind: 'revenue', rows: 11, cents: 7_200_000_000n });
+  assert.deepEqual(totals!.find((a) => a.id === '4000'), { id: '4000', name: 'Auto-parts sales', kind: 'revenue', typeText: '', rows: 11, cents: 7_200_000_000n });
   assert.equal(await asApp(sql, t.tenantId, (tx) => accountTotals(tx, crypto.randomUUID())), null);
 });
 

@@ -1,6 +1,6 @@
 # @zivward/api
 
-The LedgeFast HTTP API (Phase 0). Node's built-in `http` server; no web framework.
+The LedgeFast HTTP API (Phase 0, and the Form 1120 mapping from Phase 1). Node's built-in `http` server; no web framework.
 
 ## Rules
 
@@ -18,6 +18,7 @@ The LedgeFast HTTP API (Phase 0). Node's built-in `http` server; no web framewor
 | `GET /v1/health` | none | Engine and rules versions |
 | `GET /v1/me` | any | The caller: display name, email, role, user or agent, agent name and firm name |
 | `GET /v1/snapshots` | any | The tenant's snapshots with `verified`; `truncated` when more than 200 exist |
+| `GET /v1/companies` | any | The tenant's companies, with how many snapshots each has and the latest period end |
 | `POST /v1/companies` | preparer, admin | Create a company |
 | `POST /v1/snapshots` | preparer, admin | Create a snapshot from accounts, ledger rows and adjustments |
 | `GET /v1/snapshots/:id` | any | Company name, current figures, adjustments, recheck and `verified`; `ETag` is the revision |
@@ -25,6 +26,9 @@ The LedgeFast HTTP API (Phase 0). Node's built-in `http` server; no web framewor
 | `GET /v1/snapshots/:id/events` | any | The audit log, with each editor's display name (`actorName`) |
 | `GET /v1/snapshots/:id/accounts` | any | Per-account totals of the ledger rows (trial balance) |
 | `GET /v1/snapshots/:id/replay` | reviewer, admin | Rebuild every revision and report mismatches |
+| `GET /v1/snapshots/:id/mapping` | any | Each account with its Form 1120 line, suggestion and who set it, and the lines an account can take; `ETag` is the company's mapping revision |
+| `POST /v1/snapshots/:id/mapping` | preparer, admin | Change lines (`{ "changes": [{ "account", "line" }] }`, `line` null to clear). Needs `If-Match` with the mapping revision and `Idempotency-Key`. The reply gives the current `revision` and the `savedRevision` |
+| `GET /v1/snapshots/:id/form` | any | Form 1120 lines with their sources, the checks and the unmapped accounts. Amounts are null unless every account is mapped and every check passes |
 
 ## Local development
 
@@ -36,4 +40,4 @@ From the repository root this starts the API and the review interface together; 
 
 ## Tests
 
-`npm test` runs 12 tests that call the server over HTTP: authentication, roles, cross-tenant 404s, revision and idempotency headers, money validation, agent attribution, who-am-I and error handling.
+`npm test` runs 13 tests that call the server over HTTP: authentication, roles, cross-tenant 404s, revision and idempotency headers, money validation, agent attribution, who-am-I, error handling, and the form mapping and form.

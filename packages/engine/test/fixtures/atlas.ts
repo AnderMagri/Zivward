@@ -50,6 +50,14 @@ export const rows: readonly AtlasRow[] = accounts.flatMap((account) => {
   });
 });
 
+/** The rows as a trial-balance import stores them: balance-sheet accounts as debit minus credit, so a credit
+    balance such as accumulated depreciation or accounts payable is negative. `rows` keeps the prototype's unsigned
+    amounts (the engine reads only revenue and expense rows, and parity.test.ts compares them with the prototype). */
+export function signedRows(ledger: readonly AtlasRow[] = rows): AtlasRow[] {
+  const credit = new Set(accounts.filter((a) => a.kind === 'balance' && a.side === 'credit').map((a) => a.id));
+  return ledger.map((row) => (credit.has(row.account) ? { ...row, cents: -row.cents } : row));
+}
+
 /** Splits every summary row into `parts` detail rows with the same total (198 × 1,200 = 237,600 rows). */
 export function expandRows(parts = 1200): AtlasRow[] {
   const n = BigInt(parts);

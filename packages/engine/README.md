@@ -2,7 +2,7 @@
 
 The production calculation engine for LedgeFast, ported from the prototype in `ledgerfast/engine.js`. Pure TypeScript: no I/O and no Node or browser APIs, so the API server and the browser run the same code.
 
-**Status:** Phase 0 (see [the roadmap](../../docs/ROADMAP.md)). The tax model is still the prototype’s placeholder: three book-to-tax adjustments and one flat rate. It is not for filing.
+**Status:** Phase 0, and the first part of Phase 1: the Form 1120 lines and mapping (see [the roadmap](../../docs/ROADMAP.md)). The tax model is still the prototype’s placeholder: three book-to-tax adjustments and one flat rate. It is not for filing.
 
 ## Design rules
 
@@ -21,9 +21,18 @@ The production calculation engine for LedgeFast, ported from the prototype in `l
   - an amount with more than two decimals is refused, not rounded;
   - an Excel number is read from its exact stored value, not its display text;
   - an unbalanced file, or a total row that disagrees with the accounts above it, is refused.
-- **Book input.** `toBook` builds the book: revenue lines count credit − debit, expense and balance-sheet lines debit − credit, so contra accounts net correctly. It adds the three bridge lines (`BRIDGE_LINES`).
+- **Book input.** `toBook` builds the book: revenue lines count credit − debit, expense and balance-sheet lines debit − credit, so contra accounts net correctly. It adds the three bridge lines (`BRIDGE_LINES`) and keeps each account's type text from the file (at most 64 characters) as a hint for form-line suggestions.
 
 See [the accuracy test guide](../../docs/ACCURACY-TEST.md).
+
+## Form 1120
+
+`src/form1120.ts` holds the lines of Form 1120 (2025) in scope: page 1 lines 1a–28, Schedule L at the end of the year and Schedule M-2. They come from the IRS form, whose catalogue number and SHA-256 are in `FORM_1120_2025`.
+- **Lines.** Each line in `FORM_LINES` says which kind of account it takes (revenue, expense or balance sheet). A line the form computes takes none. `mappingProblem(kind, lineId)` explains why a line does not fit an account.
+- **Suggestions.** `suggestLine(account)` suggests a line from the account's name and the file's type text, or nothing when a person should choose. Federal income tax expense is one such account.
+- **The form.** `buildForm` takes the accounts in the engine's sign convention, the adjustments, the mapping, book income and taxable income. It returns every line with its sources and three checks: book income, taxable income (line 28) and the Schedule L balance. The adjustments go to lines 20 and 26 (`ADJUSTMENT_LINES`). Amounts are null unless every account is mapped and every check passes.
+
+See [the Form 1120 mapping guide](../../docs/FORM-1120-MAPPING.md).
 
 ## Use
 

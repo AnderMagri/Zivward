@@ -18,11 +18,11 @@ import {
   type TrialBalance,
 } from '@zivward/engine';
 import sheetJsUrl from '../../../ledgerfast/vendor/xlsx.mini.min.js?url';
-import { ApiError, request, type Snapshot } from './api.ts';
-import { readAmount } from './format.ts';
+import { ApiError, request, type CompanySummary, type Snapshot } from './api.ts';
+import { formatPeriod, readAmount } from './format.ts';
 import { navigate, snapshotPath } from './router.tsx';
 import { useScreen } from './screen.tsx';
-import { useSession } from './session.tsx';
+import { useSession, useSessionApi } from './session.tsx';
 import { FileProblem, loadFile, type LoadedFile, type Workbook } from './sheet.ts';
 
 const RATE_BPS = 2100;
@@ -159,6 +159,8 @@ function Problems({ where, problems }: { readonly where: string; readonly proble
 }
 
 interface FormState {
+  /** An existing company's ID, or '' for a new company named in `company`. */
+  readonly companyId: string;
   readonly company: string;
   readonly periodEnd: string;
   readonly label: string;
@@ -186,7 +188,10 @@ function readBridge(bridge: FormState['bridge']): { readonly cents: Record<Bridg
 function Review({ where, fileName, tb }: { readonly where: string; readonly fileName: string; readonly tb: TrialBalance }) {
   const { token, expire } = useSession();
   const [chosen, setChosen] = useState<ReadonlyMap<string, AccountKind>>(() => new Map());
+  const companies = useSessionApi<{ companies: readonly CompanySummary[] }>('/v1/companies');
+  const known = companies.state.status === 'ready' ? companies.state.data.companies : [];
   const [form, setForm] = useState<FormState>({
+    companyId: '',
     company: '',
     periodEnd: '',
     label: fileName.replace(/\.(csv|xlsx|txt)$/i, ''),
@@ -200,7 +205,7 @@ function Review({ where, fileName, tb }: { readonly where: string; readonly file
   const untyped = tb.accounts.filter((a) => kindOf(a.id, a.kind) === null);
   const bridge = useMemo(() => readBridge(form.bridge), [form.bridge]);
   const hints = useMemo(() => depreciationAccounts(tb, chosen), [tb, chosen]);
-  const companyError = form.company.trim() === '' ? 'Enter the company name.' : null;
+  const companyError = form.companyId === '' && form.company.trim() === '' ? 'Enter the company name.' : null;
   const periodError = /^\d{4}-\d{2}-\d{2}$/.test(form.periodEnd) ? null : 'Enter the last day of the period.';
 
   // The preview runs the same engine and recheck the server runs; the server computes again when it saves.
@@ -230,11 +235,12 @@ function Review({ where, fileName, tb }: { readonly where: string; readonly file
     const { book } = preview;
     startSaving(async () => {
       try {
-        const company = await request<{ id: string }>(token, '/v1/companies', { method: 'POST', body: { name: form.company.trim() } });
+        // An existing company keeps its form mapping; a new one starts without.
+        const companyId = form.companyId !== '' ? form.companyId : (await request<{ id: string }>(token, '/v1/companies', { method: 'POST', body: { name: form.company.trim() } })).id;
         const snapshot = await request<Snapshot>(token, '/v1/snapshots', {
           method: 'POST',
           body: {
-            companyId: company.id,
+            companyId,
             periodEnd: form.periodEnd,
             basis: 'accrual',
             label: form.label.trim(),
@@ -356,7 +362,24 @@ function Review({ where, fileName, tb }: { readonly where: string; readonly file
         <p className="eyebrow">03 / COMPANY AND BOOK-TO-TAX AMOUNTS</p>
         <h2 id="details-title">Details</h2>
         <div className="form-grid">
-          <TextField id="company" label="Company name" value={form.company} error={show(companyError)} onChange={(v) => setForm((f) => ({ ...f, company: v }))} autoComplete="organization" />
+          {known.length === 0 ? null : (
+            <div className="field">
+              <label htmlFor="company-choice">Company</label>
+              <select id="company-choice" value={form.companyId} aria-describedby="company-choice-help" onChange={(event) => setForm((f) => ({ ...f, companyId: event.target.value }))}>
+                <option value="">New company</option>
+                {known.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                    {c.latestPeriodEnd === null ? '' : ` (latest period ${formatPeriod(c.latestPeriodEnd)})`}
+                  </option>
+                ))}
+              </select>
+              <small id="company-choice-help">For a later period of a company already here, choose it: its Form 1120 mapping carries forward.</small>
+            </div>
+          )}
+          {form.companyId !== '' ? null : (
+            <TextField id="company" label="Company name" value={form.company} error={show(companyError)} onChange={(v) => setForm((f) => ({ ...f, company: v }))} autoComplete="organization" />
+          )}
           <TextField id="period-end" label="Period end" type="date" value={form.periodEnd} error={show(periodError)} onChange={(v) => setForm((f) => ({ ...f, periodEnd: v }))} />
           <TextField id="label" label="Label (optional)" value={form.label} error={null} onChange={(v) => setForm((f) => ({ ...f, label: v.slice(0, 200) }))} />
         </div>

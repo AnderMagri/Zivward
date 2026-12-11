@@ -213,6 +213,41 @@ td select { margin: 0; min-width: 150px; font-size: 13px; }
 .submit-row { margin: 16px 0 0; }
 .download { display: grid; justify-items: end; gap: 4px; }
 
+/* Form 1120: status, mapping and the form. */
+.badge.bad { color: var(--danger); background: var(--danger-tint); }
+.next-step { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.next-step h2 { margin: 4px 0 4px; font-size: 19px; letter-spacing: -.03em; }
+.form-status.blocked { border-color: var(--danger); }
+.checks { list-style: none; margin: 10px 0 0; padding: 0; font-size: 13px; color: var(--soft-ink); }
+.checks li { display: flex; align-items: baseline; gap: 8px; padding: 5px 0; }
+.checks li.bad { color: var(--danger); font-weight: 700; }
+.toolbar { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 10px 16px; margin-top: 14px; }
+.toolbar-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.field.compact { flex: 0 1 260px; min-width: 200px; }
+.mapping-table { content-visibility: auto; contain-intrinsic-size: auto 900px; }
+.mapping-table td.line-cell { text-align: left; white-space: normal; min-width: 260px; }
+.mapping-table td.line-cell select { min-width: 240px; max-width: 460px; }
+.mapping-table td small, .form-lines td small { display: block; color: var(--muted); font-size: 12px; margin-top: 3px; white-space: normal; }
+.mapping-table td small.unsaved { color: var(--pending-dot); font-weight: 700; }
+html[data-theme="dark"] .mapping-table td small.unsaved { color: var(--pending-dot); }
+.mapping-table tr.changed th, .mapping-table tr.changed td { background: var(--soft); }
+.mapping-table td.suggestion { text-align: left; color: var(--soft-ink); }
+.muted { color: var(--muted); }
+th.left { text-align: left; }
+.schedule + .schedule { margin-top: 22px; }
+.schedule h3 { font-size: 15px; margin: 18px 0 2px; }
+.form-lines th:first-child { width: 4.5em; font-weight: 700; }
+.form-lines td.label-cell { text-align: left; white-space: normal; color: var(--soft-ink); }
+.form-lines tr.total td.label-cell { color: var(--ink); }
+.form-lines tr.zero td { color: var(--muted); }
+.form-lines td.amount { width: 11em; }
+.form-lines details { margin-top: 4px; }
+.form-lines summary { cursor: pointer; color: var(--highlight); font-size: 12px; font-weight: 700; }
+.sources { list-style: none; margin: 6px 0 2px; padding: 0 0 0 10px; border-left: 2px solid var(--line); }
+.sources li { display: flex; justify-content: space-between; gap: 16px; padding: 3px 0; font-size: 12px; color: var(--soft-ink); }
+.source-kind { font-weight: 700; color: var(--highlight); }
+.form-view h2:focus { outline: none; }
+
 @media (max-width: 760px) {
   .wrap, .top-inner { padding-inline: 18px; }
   .wrap { padding-top: 22px; }
@@ -230,9 +265,9 @@ td select { margin: 0; min-width: 150px; font-size: 13px; }
   .metric { padding: 13px 15px; }
   .panel { padding: 14px; }
   .eyebrow, .breadcrumb, .badge, .theme, .banner, thead th, .brand small, .metric p, .field label { font-size: 12px; }
-  .theme, .quiet, .quiet.small, .primary, .crumb-button, .row-link { min-height: 44px; }
+  .theme, .quiet, .quiet.small, .primary, .crumb-button, .row-link, .text-link { min-height: 44px; }
   .totals dd { font-size: 16px; }
-  .crumb-button, .row-link { display: inline-flex; align-items: center; }
+  .crumb-button, .row-link, .text-link { display: inline-flex; align-items: center; }
   td, th { padding-inline: 3px; font-size: 12px; }
   .account-id, code { font-size: 12px; }
 }

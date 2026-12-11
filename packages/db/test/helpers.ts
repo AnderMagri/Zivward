@@ -94,7 +94,7 @@ export function atlasSnapshot(companyId: string, createdBy: string, rows: readon
     label: 'Atlas Auto Parts',
     rateBps: 2100,
     accounts: atlas.accounts.map(({ id, name, kind }) => ({ id, name, kind })),
-    rows: rows.map(({ account, region, cents }) => ({ account, region, cents })),
+    rows: atlas.signedRows(rows).map(({ account, region, cents }) => ({ account, region, cents })),
     adjustments: atlas.adjustments.map(({ id, label, cents }) => ({ id, label, cents })),
   };
 }

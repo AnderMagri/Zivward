@@ -20,7 +20,7 @@ This starts the API (http://127.0.0.1:8787) and this interface (http://127.0.0.1
 - **Snapshots.** The firm's snapshots, newest period first, with their revision and whether the figures are verified.
 - **Import** (`/import`). Choose a CSV or `.xlsx` trial balance; it is read in the browser by the engine's trial-balance reader (Excel files through the vendored SheetJS build, loaded only when needed). Then:
   - the screen lists every problem with its row, or every account with its debit or credit, the totals and the reader's notes;
-  - the tester gives each untyped account a type and enters the company, the period end and the three book-to-tax amounts;
+  - the tester gives each untyped account a type, chooses a company already here or names a new one, and enters the period end and the three book-to-tax amounts. Choosing an existing company carries its Form 1120 mapping forward;
   - a preview runs the engine and its recheck;
   - **Create snapshot** sends the book to the API, which computes the figures again.
 - **Review** (`/snapshots/:id`):
@@ -31,6 +31,11 @@ This starts the API (http://127.0.0.1:8787) and this interface (http://127.0.0.1
   - the audit replay (reviewers and admins);
   - the trial balance from the source rows, with each account's debit or credit;
   - **Download reconciliation (Excel)**: a workbook in which Excel recomputes every figure from the accounts and marks it MATCH or DIFFERENT. See [the accuracy test guide](../../docs/ACCURACY-TEST.md).
+  - the Form 1120 mapping status, with a link to the mapping.
+- **Form 1120** (`/snapshots/:id/form`):
+  - the status: blocked, with what blocks it, or ready, with the three checks and any lines for review;
+  - the mapping: a form line for each account, offering only the lines that take its kind, with the suggested line. **Use suggestions** fills the accounts without a line. **Save mapping** sends the changes with the mapping revision and an idempotency key. A conflict keeps the unsaved choices and offers to load the latest mapping. Viewers and reviewers read it only;
+  - the form, once ready: page 1, Schedule L and Schedule M-2, each line with its accounts and adjustments. See [the Form 1120 mapping guide](../../docs/FORM-1120-MAPPING.md).
 
 ## How it behaves
 
@@ -52,15 +57,17 @@ This starts the API (http://127.0.0.1:8787) and this interface (http://127.0.0.1
 - `src/session.tsx`: the local session and `useApi`, a small fetch hook that cancels stale requests.
 - `src/routes.ts` and `src/router.tsx`: path matching and links (no router library).
 - `src/format.ts`: amounts, rates, dates and the check state. It is pure, so Node tests it directly.
+- `src/mapping.ts`: unsaved mapping choices, suggestions and the line lists per kind of account. Also pure.
 - `src/sheet.ts`: from a chosen file to the reader's cell grid; checks an `.xlsx` container (no macros, no encryption, size limits) before SheetJS opens it.
 - `src/reconcile.ts`: the reconciliation workbook (cells and formulas), pure apart from the SheetJS writer passed in.
-- `src/App.tsx`, `src/Start.tsx`, `src/SnapshotList.tsx`, `src/Import.tsx`, `src/Review.tsx`, `src/Bridge.tsx`: the screens.
+- `src/App.tsx`, `src/Start.tsx`, `src/SnapshotList.tsx`, `src/Import.tsx`, `src/Review.tsx`, `src/Bridge.tsx`, `src/Form1120.tsx`: the screens.
 - `src/styles.css`: the prototype's design tokens and layout, ported.
 
 ## Tests
 
 `npm test` runs in Node:
 - the formatting, role, check-state and route tests;
+- the mapping helpers;
 - the reconciliation tests: the workbook calculated as Excel would, for Atlas and 500 random books;
 - the Excel reader on the Atlas workbook.
 
@@ -75,6 +82,12 @@ This starts the API (http://127.0.0.1:8787) and this interface (http://127.0.0.1
 - a reset of the local data, and an unknown snapshot;
 - WCAG AA contrast in light and dark;
 - the phone layout at 375 and 320 px.
+
+`form.test.ts` covers, with the Harbor Lane sample:
+- an unmapped company blocked, then all 48 accounts mapped with the suggestions, and every key line of the form equal to the hand-computed value, with the trace of line 20;
+- a stale save in a second tab: the conflict, the choices kept, and the save after loading the latest mapping;
+- the next period of the same company starting fully mapped;
+- contrast in light and dark, and phones at 375 and 320 px.
 
 `import.test.ts` covers:
 - a CSV with cents in every line, from file to saved snapshot, every figure equal to the hand-computed value;

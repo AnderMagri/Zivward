@@ -15,7 +15,9 @@ before(async () => {
   b = await tenantWithAtlas(sql, 'Bravo');
 });
 
-const TABLES = ['tenants', 'users', 'companies', 'snapshots', 'snapshot_accounts', 'ledger_rows', 'snapshot_adjustments', 'edit_events', 'results', 'result_checks'];
+const TABLES = ['tenants', 'users', 'companies', 'snapshots', 'snapshot_accounts', 'ledger_rows', 'snapshot_adjustments', 'edit_events', 'results', 'result_checks', 'mapping_revisions', 'mapping_changes'];
+// Empty here until something is edited or mapped (mapping isolation is tested in mapping.test.ts).
+const EMPTY_AT_START = ['edit_events', 'mapping_revisions', 'mapping_changes'];
 
 test('roles: neither role is a superuser or can bypass row security, and the app role owns no table', async () => {
   const roles = await sql.query<{ rolname: string; rolsuper: boolean; rolbypassrls: boolean }>(
@@ -39,8 +41,8 @@ test('each tenant sees only its own rows, table by table', async () => {
       for (const table of TABLES) {
         const { rows } = await tx.query<{ tenants: string[] }>(
           `SELECT coalesce(array_agg(DISTINCT ${table === 'tenants' ? 'id' : 'tenant_id'}::text), '{}') AS tenants FROM ledgerfast.${table}`);
-        // Tables with rows hold only this tenant's; the audit log is still empty before any edit.
-        assert.deepEqual(rows[0]!.tenants, table === 'edit_events' ? [] : [mine.tenantId], table);
+        // Tables with rows hold only this tenant's; the audit log and the mapping are still empty.
+        assert.deepEqual(rows[0]!.tenants, EMPTY_AT_START.includes(table) ? [] : [mine.tenantId], table);
       }
       const { rows } = await tx.query<{ n: number }>('SELECT count(*)::int AS n FROM ledgerfast.ledger_rows');
       assert.equal(rows[0]!.n, 198);

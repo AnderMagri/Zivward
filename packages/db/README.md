@@ -1,6 +1,6 @@
 # @zivward/db
 
-PostgreSQL schema, migrations and tenant-scoped data access for LedgeFast (Phase 0, see [the roadmap](../../docs/ROADMAP.md)).
+PostgreSQL schema, migrations and tenant-scoped data access for LedgeFast (Phase 0, and the Form 1120 mapping from Phase 1; see [the roadmap](../../docs/ROADMAP.md)).
 
 ## What the database itself enforces
 
@@ -8,6 +8,7 @@ PostgreSQL schema, migrations and tenant-scoped data access for LedgeFast (Phase
 - **Two roles.** `ledgerfast_owner` owns the schema and runs migrations. `ledgerfast_app` is what the API uses: it owns nothing, cannot create tenants, and may insert only the columns it supplies. Neither role is a superuser or can bypass row security.
 - **Append-only history.** Source books, edit events, results and rechecks cannot be updated, deleted or truncated, even by the owner. New history is accepted only in order: a snapshot starts at revision 0, and edit events and results are accepted only for the next revision. A snapshot's revision moves one step at a time and only when its edit event exists.
 - **Concurrency.** `applyEdit` locks the snapshot row, then requires the revision the editor saw (`expectedRevision`); otherwise it returns a conflict with the current revision. Retries with the same idempotency key return the original outcome; reusing a key for a different change is refused.
+- **Form mapping.** Each company's account-to-line mapping is a numbered series of revisions (`mapping_revisions`, `mapping_changes`), append-only like the rest of the history and accepted only in order. `applyMappingChanges` checks every line against the engine's Form 1120 catalogue, then takes an advisory lock for the company, requires the revision the preparer saw and handles idempotent retries like `applyEdit`. `getMapping` returns the latest line for each account, and `snapshotForm` builds the form for a snapshot. Migration `002_form_mapping.sql` also stores each account's type text from the file, outside the source fingerprint.
 - **Audit replay.** `replaySnapshot` rebuilds every revision from the stored source rows and the edit log with the engine, and compares each stored figure and input fingerprint. Tests show it detects figures or source rows changed behind the application.
 
 ## Use
@@ -27,8 +28,9 @@ Run `bootstrapRoles` once per database as an administrator, then `migrate` as th
 
 ## Tests
 
-`npm test` runs 34 tests:
+`npm test` runs 45 tests:
 - role and policy checks;
+- the form mapping: revisions, conflicts, idempotent retries, validation, carry-forward, append-only history and tenant isolation;
 - cross-tenant reads and writes at the SQL level;
 - attempts to plant or rewrite history;
 - edits, conflicts, idempotent retries and agent attribution;

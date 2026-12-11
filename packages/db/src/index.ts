@@ -36,3 +36,16 @@ export {
   type StoredResult,
   type UserRole,
 } from './repo.ts';
+export {
+  applyMappingChanges,
+  getMapping,
+  listCompanies,
+  snapshotForm,
+  type CompanyMapping,
+  type CompanySummary,
+  type FormAccountView,
+  type MappedLine,
+  type MappingChangeInput,
+  type MappingOutcome,
+  type SnapshotForm,
+} from './mapping.ts';

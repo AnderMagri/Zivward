@@ -24,7 +24,7 @@ function snapshotFrom(accounts: { id: string; name: string; kind: AccountKind; c
       },
     },
   } as unknown as Snapshot;
-  const totals: AccountTotal[] = accounts.map((a) => ({ id: a.id, name: a.name, kind: a.kind, rows: 1, cents: String(a.cents), display: formatUSD(a.cents) }));
+  const totals: AccountTotal[] = accounts.map((a) => ({ id: a.id, name: a.name, kind: a.kind, typeText: '', rows: 1, cents: String(a.cents), display: formatUSD(a.cents) }));
   return { snapshot, totals, figures };
 }
 

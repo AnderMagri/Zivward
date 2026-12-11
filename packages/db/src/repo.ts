@@ -21,7 +21,13 @@ import { isUuid, withTenant, type Sql, type TxOptions } from './sql.ts';
 export type UserRole = 'admin' | 'reviewer' | 'preparer' | 'viewer';
 export type Basis = 'accrual' | 'cash' | 'tax';
 
-export interface AccountInput { readonly id: string; readonly name: string; readonly kind: AccountKind }
+export interface AccountInput {
+  readonly id: string;
+  readonly name: string;
+  readonly kind: AccountKind;
+  /** The file's own account type, a hint for form-line suggestions. Not part of the source fingerprint. */
+  readonly typeText?: string;
+}
 export interface RowInput { readonly account: string; readonly cents: bigint; readonly region?: string }
 export interface AdjustmentInput { readonly id: string; readonly label: string; readonly cents: bigint }
 
@@ -211,7 +217,7 @@ export async function createSnapshot(tx: Sql, input: SnapshotInput): Promise<Sna
   requireUuid(input.createdBy, 'User');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(input.periodEnd)) throw new DbError('invalid-input', 'Period end must be YYYY-MM-DD.');
   requireCleanText([input.label], 'The label must not');
-  requireCleanText(input.accounts.flatMap((a) => [a.id, a.name]), 'Account IDs and names must not');
+  requireCleanText(input.accounts.flatMap((a) => [a.id, a.name, a.typeText]), 'Account IDs, names and types must not');
   requireCleanText(input.rows.flatMap((r) => [r.account, r.region]), 'Ledger rows must not');
   requireCleanText(input.adjustments.flatMap((a) => [a.id, a.label]), 'Adjustment IDs and labels must not');
   // The engine validates accounts, rows, amounts, adjustments and the rate before anything is written.
@@ -238,9 +244,9 @@ export async function createSnapshot(tx: Sql, input: SnapshotInput): Promise<Sna
 
   try {
     await tx.query(
-      `INSERT INTO ledgerfast.snapshot_accounts (tenant_id, snapshot_id, account_id, name, kind)
-       SELECT ledgerfast.current_tenant(), $1, a, n, k FROM unnest($2::text[], $3::text[], $4::text[]) AS t(a, n, k)`,
-      [snapshotId, input.accounts.map((a) => a.id), input.accounts.map((a) => a.name), input.accounts.map((a) => a.kind)],
+      `INSERT INTO ledgerfast.snapshot_accounts (tenant_id, snapshot_id, account_id, name, kind, type_text)
+       SELECT ledgerfast.current_tenant(), $1, a, n, k, y FROM unnest($2::text[], $3::text[], $4::text[], $5::text[]) AS t(a, n, k, y)`,
+      [snapshotId, input.accounts.map((a) => a.id), input.accounts.map((a) => a.name), input.accounts.map((a) => a.kind), input.accounts.map((a) => a.typeText ?? '')],
     );
     for (let start = 0; start < rows.length; start += ROW_CHUNK) {
       const chunk = rows.slice(start, start + ROW_CHUNK);
@@ -459,6 +465,8 @@ export interface AccountTotal {
   readonly id: string;
   readonly name: string;
   readonly kind: AccountKind;
+  /** The file's own account type, or '' when the file had none. */
+  readonly typeText: string;
   readonly rows: number;
   readonly cents: bigint;
 }
@@ -468,17 +476,17 @@ export async function accountTotals(tx: Sql, snapshotId: string): Promise<Accoun
   if (!isUuid(snapshotId)) return null;
   const exists = await tx.query('SELECT 1 FROM ledgerfast.snapshots WHERE id = $1', [snapshotId]);
   if (exists.rows.length === 0) return null;
-  const { rows } = await tx.query<{ id: string; name: string; kind: AccountKind; rows: number; cents: string }>(
-    `SELECT a.account_id AS id, a.name, a.kind, count(r.line)::int AS rows, coalesce(sum(r.cents), 0)::text AS cents
+  const { rows } = await tx.query<{ id: string; name: string; kind: AccountKind; type_text: string; rows: number; cents: string }>(
+    `SELECT a.account_id AS id, a.name, a.kind, a.type_text, count(r.line)::int AS rows, coalesce(sum(r.cents), 0)::text AS cents
      FROM ledgerfast.snapshot_accounts a
      LEFT JOIN ledgerfast.ledger_rows r
        ON r.tenant_id = a.tenant_id AND r.snapshot_id = a.snapshot_id AND r.account_id = a.account_id
      WHERE a.snapshot_id = $1
-     GROUP BY a.account_id, a.name, a.kind
+     GROUP BY a.account_id, a.name, a.kind, a.type_text
      ORDER BY a.account_id`,
     [snapshotId],
   );
-  return rows.map((r) => ({ id: r.id, name: r.name, kind: r.kind, rows: r.rows, cents: BigInt(r.cents) }));
+  return rows.map((r) => ({ id: r.id, name: r.name, kind: r.kind, typeText: r.type_text, rows: r.rows, cents: BigInt(r.cents) }));
 }
 
 // ---------------------------------------------------------------------------------------------- edits

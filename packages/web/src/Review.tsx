@@ -1,11 +1,11 @@
 /* The review workspace: headline figures, the bridge, the calculation trail, the audit log and the source books. */
 import { useState, useTransition } from 'react';
 import sheetJsUrl from '../../../ledgerfast/vendor/xlsx.mini.min.js?url';
-import { ApiError, request, type AccountTotal, type EditEvent, type ReplayReport, type Snapshot } from './api.ts';
+import { ApiError, request, type AccountTotal, type EditEvent, type FormView, type ReplayReport, type Snapshot } from './api.ts';
 import { Bridge, type SavedEdit } from './Bridge.tsx';
 import { BASIS_LABEL, canAudit, canEdit, checkState, formatPeriod, formatStamp, isNegative, rateLabel, usd } from './format.ts';
 import { reconciliation, reconciliationFileName, reconciliationWorkbook, sides } from './reconcile.ts';
-import { Link } from './router.tsx';
+import { formPath, Link } from './router.tsx';
 import { ErrorPanel, Loading, useScreen } from './screen.tsx';
 import { loadSheetJs } from './sheet.ts';
 import { useSession, useSessionApi, type Resource } from './session.tsx';
@@ -17,6 +17,7 @@ export function Review({ snapshotId }: { readonly snapshotId: string }) {
   const snapshot = useSessionApi<Snapshot>(base);
   const events = useSessionApi<{ events: readonly EditEvent[] }>(`${base}/events`);
   const accounts = useSessionApi<{ accounts: readonly AccountTotal[] }>(`${base}/accounts`);
+  const form = useSessionApi<FormView>(`${base}/form`);
   const [announcement, setAnnouncement] = useState('');
   const title = snapshot.state.status === 'ready' ? snapshot.state.data.companyName : 'Snapshot';
   const heading = useScreen(title, snapshot.state.status === 'ready');
@@ -37,6 +38,7 @@ export function Review({ snapshotId }: { readonly snapshotId: string }) {
       adjustments: current.adjustments.map((a) => (a.id === adjustmentId ? { ...a, cents, display: usd(cents) } : a)),
     }));
     events.reload();
+    form.reload();
     const tax = result.verified ? result.result.figures.display.illustrativeTax : 'withheld until the recheck matches';
     const what = result.outcome === 'replayed' ? 'Already saved earlier' : 'Saved';
     setAnnouncement(`${what} as revision ${result.revision}. Illustrative federal tax ${tax}.`);
@@ -45,6 +47,7 @@ export function Review({ snapshotId }: { readonly snapshotId: string }) {
   function reloadAll() {
     snapshot.reload();
     events.reload();
+    form.reload();
   }
 
   return (
@@ -71,6 +74,7 @@ export function Review({ snapshotId }: { readonly snapshotId: string }) {
         <span>A placeholder flat rate (21%) and three book-to-tax lines. Not a tax return or filing amount.</span>
       </div>
       <Figures snapshot={data} busy={refreshing} />
+      <FormCard snapshotId={data.id} state={form.state} />
       <div className="sr" role="status" aria-live="polite">
         {announcement}
       </div>
@@ -112,6 +116,36 @@ function Figures({ snapshot, busy }: { readonly snapshot: Snapshot; readonly bus
         </p>
       )}
     </>
+  );
+}
+
+/** The Form 1120 mapping status for this snapshot, with the way in. */
+function FormCard({ snapshotId, state }: { readonly snapshotId: string; readonly state: Resource<FormView> }) {
+  const form = state.status === 'ready' ? state.data : null;
+  const mapped = form === null ? 0 : form.accounts - form.unmapped.length;
+  const summary =
+    state.status === 'error'
+      ? 'The mapping status could not be loaded.'
+      : form === null
+        ? 'Loading the mapping status…'
+        : !form.verified
+          ? 'Withheld until the independent recheck matches.'
+          : form.ready
+            ? `All ${form.accounts} accounts have a line, and the three checks pass.`
+            : form.complete
+              ? 'Every account has a line, but a check does not pass.'
+              : `${mapped} of ${form.accounts} accounts have a line. The form shows once every account has one.`;
+  return (
+    <section className="panel next-step" aria-labelledby="form-card-title">
+      <div>
+        <p className="eyebrow">FORM 1120 (2025)</p>
+        <h2 id="form-card-title">Federal form mapping</h2>
+        <p className="panel-copy">{summary}</p>
+      </div>
+      <Link to={formPath(snapshotId)} className={form?.ready ? 'quiet link-button' : 'primary link-button'}>
+        {form?.ready ? 'Open Form 1120' : 'Map accounts'}
+      </Link>
+    </section>
   );
 }
 

@@ -13,6 +13,13 @@ Zivward is a standalone, synthetic design and performance prototype, **not tax o
 
 The accuracy test runs on the production stack (`packages/`), on one computer, with one local user and no login. Run `npm install`, then `npm run dev`, and open http://127.0.0.1:5173. Choose **Import a trial balance** to import a CSV or Excel trial balance. Every amount is read exactly to the cent; anything that cannot be read exactly is refused with its row. On the saved snapshot, **Download reconciliation (Excel)** gives a workbook in which Excel recomputes every figure and marks each one MATCH or DIFFERENT. See [the accuracy test guide](docs/ACCURACY-TEST.md) for the steps, the checks and the tests behind them.
 
+Phase 1 adds the federal Form 1120 (2025). On a saved snapshot, **Map accounts** opens the mapping:
+- each account goes to a line of page 1 (lines 1a–28), Schedule L or Schedule M-2;
+- the form shows each line's total and the accounts behind it once every account is mapped and three checks pass;
+- the mapping is kept for the company and carries to its next period.
+
+See [the Form 1120 mapping guide](docs/FORM-1120-MAPPING.md). [`test-files/`](test-files/README.md) has a sample trial balance with every expected figure worked out by hand.
+
 ## Open the prototype
 
 Open [ledgerfast/index.html](ledgerfast/index.html) in a modern browser. No server, npm install, internet or sign-in is needed.
@@ -59,10 +66,11 @@ Assumed inputs also include a $1.4M book depreciation add-back and $150,000 of n
 
 - `docs/`: pilot, product, multistate and review notes, and [the roadmap](docs/ROADMAP.md) to a professional tool.
 - `ledgerfast/`: the browser prototype, synthetic data and tests. Dependency-free; it stays as the reference demo.
-- `packages/engine/`: the production calculation engine in TypeScript (Phase 0), with `bigint` cents, the independent recheck, revisions, the exact trial-balance reader and the accuracy tests. See [its README](packages/engine/README.md).
+- `packages/engine/`: the production calculation engine in TypeScript, with `bigint` cents, the independent recheck, revisions, the exact trial-balance reader, the Form 1120 lines and mapping, and the accuracy tests. See [its README](packages/engine/README.md).
 - `packages/db/`: PostgreSQL schema, migrations and tenant-scoped data access. Tenant isolation is enforced by the database (forced row-level security); history is append-only; an audit replay rebuilds every revision. See [its README](packages/db/README.md).
 - `packages/api/`: the HTTP API over the engine and database, with revision checks, idempotent edits and roles. See [its README](packages/api/README.md).
-- `packages/web/`: the review interface (Vite and React 19) over the API: trial-balance import, snapshot list, bridge, calculation trail, audit log, replay, trial balance and the reconciliation workbook. See [its README](packages/web/README.md).
+- `packages/web/`: the review interface (Vite and React 19) over the API: trial-balance import, snapshot list, bridge, calculation trail, audit log, replay, trial balance, the reconciliation workbook, and the Form 1120 mapping and form. See [its README](packages/web/README.md).
+- `test-files/`: the Harbor Lane sample trial balance (CSV and Excel), files that must be refused, and the expected figures and form lines.
 
 Production work (Phase 0) needs Node.js 22.18 or later. From the repository root:
 

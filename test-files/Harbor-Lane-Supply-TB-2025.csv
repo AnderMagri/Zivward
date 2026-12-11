@@ -1,0 +1,54 @@
+Harbor Lane Supply Co. (test)
+Trial Balance
+As of December 31, 2025
+
+Account,Account Name,Type,Debit,Credit
+1000,Operating checking,Bank,"412,906.18",
+1010,Payroll checking,Bank,"38,450.00",
+1100,Accounts receivable,Accounts Receivable,"1,126,384.52",
+1110,Allowance for doubtful accounts,Accounts Receivable,,"33,791.54"
+1200,Inventory,Other Current Asset,"1,872,615.07",
+1300,Prepaid expenses,Other Current Asset,"46,212.50",
+1500,Warehouse equipment,Fixed Asset,"684,300.00",
+1510,Delivery vehicles,Fixed Asset,"298,750.00",
+1590,Accumulated depreciation,Fixed Asset,,"402,118.66"
+1700,Customer list,Other Asset,"84,000.00",
+1710,Accumulated amortization,Other Asset,,"25,200.00"
+2000,Accounts payable,Accounts Payable,,"948,207.39"
+2050,Company credit card,Credit Card,,"18,664.21"
+2100,Accrued payroll,Other Current Liability,,"61,903.40"
+2110,Sales tax payable,Other Current Liability,,"22,417.83"
+2500,Equipment loan,Long Term Liability,,"540,000.00"
+3000,Common stock,Equity,,"250,000.00"
+3100,Retained earnings,Equity,,"1,656,892.89"
+3200,Dividends paid,Equity,"150,000.00",
+4000,Product sales,Income,,"8,412,736.48"
+4010,Sales returns and allowances,Income,"96,418.27",
+4020,Sales discounts,Income,"41,207.93",
+4100,Freight billed to customers,Income,,"63,880.15"
+5000,Cost of goods sold,Cost of Goods Sold,"5,286,904.37",
+5010,Purchase discounts,Cost of Goods Sold,,"52,869.04"
+5020,Inbound freight,Cost of Goods Sold,"148,236.90",
+5030,Inventory shrinkage,Cost of Goods Sold,"21,457.18",
+6000,Salaries and wages,Expense,"1,184,620.55",
+6010,Payroll taxes,Expense,"92,866.12",
+6020,Employee benefits,Expense,"138,404.77",
+6100,Rent,Expense,"216,000.00",
+6110,Utilities,Expense,"38,915.43",
+6120,Repairs and maintenance,Expense,"27,384.06",
+6200,Insurance,Expense,"61,250.00",
+6300,Depreciation expense,Expense,"143,782.33",
+6310,Amortization expense,Expense,"8,400.00",
+6400,Advertising,Expense,"44,718.92",
+6410,Meals,Expense,"18,642.38",
+6420,Travel,Expense,"33,105.71",
+6500,Office supplies,Expense,"12,876.45",
+6510,Software subscriptions,Expense,"29,640.00",
+6600,Professional fees,Expense,"57,300.00",
+6700,Bank and card fees,Expense,"24,193.87",
+6800,Bad debt expense,Expense,"15,782.10",
+6900,Penalties and fines,Expense,"2,450.00",
+7000,Interest income,Other Income,,"4,312.66"
+7100,Gain on sale of equipment,Other Income,,"12,500.00"
+8000,Interest expense,Other Expense,"47,318.64",
+TOTAL,,,"12,505,494.25","12,505,494.25"

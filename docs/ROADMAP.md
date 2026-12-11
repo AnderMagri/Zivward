@@ -1,6 +1,6 @@
 # LedgeFast roadmap: from prototype to professional tax tool
 
-Status: **Phase 0 in progress (December 2026): engine, database and API done; sign-on, UI, CI and production adapter next.** Estimates are rough planning figures, not commitments.
+Status: **Phase 1 started (December 2026).** Phase 0 is done apart from single sign-on, the recheck worker and the production database connection, which wait until after the accuracy test. Phase 1's first slice is done: Form 1120 lines, the account mapping per company and the form with its trace. Estimates are rough planning figures, not commitments.
 
 A professional tax tool needs three things the prototype does not have:
 
@@ -66,6 +66,18 @@ Rough size: about 5 engineers and 2 tax CPAs for 12–18 months to reach a feder
 
   The first run on GitHub (11 December 2026, commit `df8fbff`) passed all five jobs.
 - [ ] Production database connection and secrets handling; deployment target chosen. The node-postgres adapter (`@zivward/db/pg`) exists and CI uses it. Still to do: pool settings, TLS, credentials from a secret store and separate login roles for the owner and the app.
+
+## Phase 1 checklist
+
+- [x] Form 1120 (2025) line catalogue from the IRS form: page 1 lines 1a–28, Schedule L at the end of the year and Schedule M-2, with the source file's catalogue number and SHA-256 (`packages/engine/src/form1120.ts`).
+- [x] Each account mapped to one line of the right kind, with a suggestion from its name and the file's account type. Federal income tax expense gets no suggestion.
+- [x] The mapping kept per company as append-only, numbered revisions. Saves need `If-Match` and `Idempotency-Key`, and record the user or agent. The next period of the same company starts from it.
+- [x] An unmapped account blocks the form. Three checks must pass before any amount is shown: book income, taxable income (line 28) and the Schedule L balance.
+- [x] The form with the accounts and adjustments behind each line. Mapping and form screens; browser tests with the Harbor Lane sample. See [the guide](FORM-1120-MAPPING.md).
+- [ ] The form lines in the reconciliation workbook, so Excel proves each line total.
+- [ ] Adjustments as workpapers with attachments; real Schedule M-1 lines in place of the three fixed bridge lines.
+- [ ] Many entities and periods per company in one view.
+- [ ] A real, anonymized trial balance mapped completely (the Phase 1 "done when").
 
 ## What carries over from the prototype
 

@@ -86,6 +86,10 @@ The formulas work in whole cents, so Excel's own arithmetic is exact for taxable
 - **Contra accounts are netted.** A debit on a revenue account (sales returns) reduces revenue. A credit on an expense account (purchase discounts) reduces expenses.
 - **Every figure is computed twice.** The fast path and a separately written recheck must agree before a figure is shown. The browser preview, the server on save and the reconciliation workbook each compute independently.
 
+## Next: Form 1120
+
+Once the figures are right, map each account to a line of Form 1120 (2025): see [the Form 1120 mapping guide](FORM-1120-MAPPING.md).
+
 ## The tests behind it
 
 Run them with `npm test` (and `npm run test:e2e` for the browser tests).
