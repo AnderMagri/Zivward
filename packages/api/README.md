@@ -1,0 +1,36 @@
+# @zivward/api
+
+The LedgeFast HTTP API (Phase 0). Node's built-in `http` server; no web framework.
+
+## Rules
+
+- The tenant comes only from the caller's identity, never from the URL or body. Each request runs in one database transaction bound to that tenant, and the response is sent only after it commits.
+- The user's role is read from the database on every request: **viewer** reads; **reviewer** reads and runs the audit replay; **preparer** and **admin** create companies and snapshots and edit.
+- Money is integer cents in decimal strings (`"-190000000"`), never JSON numbers. Responses include both cents and display text.
+- Every edit needs `If-Match: "<revision>"` (the revision you are editing) and an `Idempotency-Key`. A stale revision returns 409 with `currentRevision`; a retry with the same key returns the original outcome.
+- Every response with figures includes `verified`. Clients must not present figures as final unless it is `true`.
+- Errors are JSON `{ "error": { "code", "message" } }`. Internal details are never returned.
+
+## Endpoints
+
+| Method and path | Role | Purpose |
+| --- | --- | --- |
+| `GET /v1/health` | none | Engine and rules versions |
+| `POST /v1/companies` | preparer, admin | Create a company |
+| `POST /v1/snapshots` | preparer, admin | Create a snapshot from accounts, ledger rows and adjustments |
+| `GET /v1/snapshots/:id` | any | Current figures, adjustments, recheck and `verified`; `ETag` is the revision |
+| `POST /v1/snapshots/:id/edits` | preparer, admin | Change one adjustment (`{ "adjustmentId", "cents" }`) |
+| `GET /v1/snapshots/:id/events` | any | The audit log |
+| `GET /v1/snapshots/:id/replay` | reviewer, admin | Rebuild every revision and report mismatches |
+
+## Local development
+
+```bash
+npm run dev
+```
+
+Starts the API on `http://127.0.0.1:8787` with PostgreSQL in-process (PGlite) stored in `.data/pglite`. The first run creates a demo tenant with the Atlas sample and writes development tokens to `.data/dev-tokens.json` (git-ignored). Development tokens are refused when `NODE_ENV=production`; single sign-on replaces them.
+
+## Tests
+
+`npm test` runs 9 tests that call the server over HTTP: authentication, roles, cross-tenant 404s, revision and idempotency headers, money validation, agent attribution and error handling.

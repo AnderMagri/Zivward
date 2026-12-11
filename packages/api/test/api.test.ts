@@ -1,0 +1,197 @@
+/* HTTP API over a real PostgreSQL (PGlite): auth, roles, tenant isolation, concurrency and idempotency headers,
+   money as strings, and the verified flag. Each test talks to the server with fetch, as a client would. */
+import assert from 'node:assert/strict';
+import type { AddressInfo } from 'node:net';
+import { after, before, test } from 'node:test';
+import { addUser, createTenant, withTenant } from '@zivward/db';
+import * as atlas from '../../engine/test/fixtures/atlas.ts';
+import { APP, freshDb, OWNER } from '../../db/test/helpers.ts';
+import { createApi, devTokenAuth, type Identity } from '../src/index.ts';
+
+const TOKENS = {
+  alphaAdmin: 'dev-alpha-admin-token-0001',
+  alphaPreparer: 'dev-alpha-preparer-token-01',
+  alphaViewer: 'dev-alpha-viewer-token-0001',
+  alphaReviewer: 'dev-alpha-reviewer-token-01',
+  alphaAgent: 'dev-alpha-agent-token-00001',
+  bravoAdmin: 'dev-bravo-admin-token-0001',
+  stale: 'dev-deleted-user-token-0001',
+} as const;
+
+let base = '';
+let close: () => Promise<void>;
+before(async () => {
+  const { sql } = await freshDb();
+  const alpha = await createTenant(sql, { name: 'Alpha', admin: { email: 'admin@alpha.test', displayName: 'Alpha admin' } }, OWNER);
+  const bravo = await createTenant(sql, { name: 'Bravo', admin: { email: 'admin@bravo.test', displayName: 'Bravo admin' } }, OWNER);
+  const [preparer, viewer, reviewer] = await withTenant(sql, alpha.tenantId, async (tx) => [
+    await addUser(tx, { email: 'preparer@alpha.test', displayName: 'Preparer', role: 'preparer' }),
+    await addUser(tx, { email: 'viewer@alpha.test', displayName: 'Viewer', role: 'viewer' }),
+    await addUser(tx, { email: 'reviewer@alpha.test', displayName: 'Reviewer', role: 'reviewer' }),
+  ], APP);
+  const user = (tenantId: string, userId: string): Identity => ({ tenantId, userId, actorKind: 'user' });
+  const authenticate = devTokenAuth(new Map<string, Identity>([
+    [TOKENS.alphaAdmin, user(alpha.tenantId, alpha.adminUserId)],
+    [TOKENS.alphaPreparer, user(alpha.tenantId, preparer!)],
+    [TOKENS.alphaViewer, user(alpha.tenantId, viewer!)],
+    [TOKENS.alphaReviewer, user(alpha.tenantId, reviewer!)],
+    [TOKENS.alphaAgent, { tenantId: alpha.tenantId, userId: preparer!, actorKind: 'agent', agentName: 'ledgerfast-mcp' }],
+    [TOKENS.bravoAdmin, user(bravo.tenantId, bravo.adminUserId)],
+    [TOKENS.stale, user(alpha.tenantId, crypto.randomUUID())],
+  ]));
+  const server = createApi({ sql, authenticate, dbRole: 'ledgerfast_app' });
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  close = () => new Promise((resolve) => server.close(() => resolve()));
+});
+after(() => close());
+
+async function call(method: string, path: string, token: string | null, body?: unknown, headers: Record<string, string> = {}) {
+  const response = await fetch(base + path, {
+    method,
+    headers: {
+      ...(token ? { authorization: `Bearer ${token}` } : {}),
+      ...(body === undefined ? {} : { 'content-type': 'application/json' }),
+      ...headers,
+    },
+    ...(body === undefined ? {} : { body: typeof body === 'string' ? body : JSON.stringify(body) }),
+  });
+  return { status: response.status, etag: response.headers.get('etag'), headers: response.headers, json: (await response.json()) as any };
+}
+
+const atlasBody = (companyId: string) => ({
+  companyId,
+  periodEnd: '2025-12-31',
+  basis: 'accrual',
+  label: 'Atlas Auto Parts',
+  rateBps: 2100,
+  accounts: atlas.accounts.map(({ id, name, kind }) => ({ id, name, kind })),
+  rows: atlas.rows.map(({ account, region, cents }) => ({ account, region, cents: cents.toString() })),
+  adjustments: atlas.adjustments.map(({ id, label, cents }) => ({ id, label, cents: cents.toString() })),
+});
+
+async function newAtlas(token: string = TOKENS.alphaPreparer) {
+  const company = await call('POST', '/v1/companies', token, { name: 'Atlas Auto Parts' });
+  assert.equal(company.status, 201);
+  const snapshot = await call('POST', '/v1/snapshots', token, atlasBody(company.json.id));
+  assert.equal(snapshot.status, 201, JSON.stringify(snapshot.json));
+  return snapshot.json.id as string;
+}
+
+const edit = (id: string, token: string, revision: number | null, key: string | null, body: unknown = { adjustmentId: 'tax-dep', cents: '-190000000' }) =>
+  call('POST', `/v1/snapshots/${id}/edits`, token, body, {
+    ...(revision === null ? {} : { 'if-match': `"${revision}"` }),
+    ...(key === null ? {} : { 'idempotency-key': key }),
+  });
+
+test('health needs no token and reports the engine and rules versions', async () => {
+  const { status, json, headers } = await call('GET', '/v1/health', null);
+  assert.equal(status, 200);
+  assert.deepEqual(json, { ok: true, engineVersion: '0.1.0', rulesVersion: 'demo-flat-rate-1' });
+  assert.equal(headers.get('cache-control'), 'no-store');
+});
+
+test('requests without a valid token, or for a user who no longer exists, are refused', async () => {
+  assert.equal((await call('GET', `/v1/snapshots/${crypto.randomUUID()}`, null)).status, 401);
+  assert.equal((await call('GET', `/v1/snapshots/${crypto.randomUUID()}`, 'not-a-real-token-at-all')).status, 401);
+  assert.equal((await call('POST', '/v1/companies', TOKENS.stale, { name: 'X' })).status, 401);
+});
+
+test('Atlas through the API: figures as exact strings, verified, and the $1.9M edit', async () => {
+  const id = await newAtlas();
+  const read = await call('GET', `/v1/snapshots/${id}`, TOKENS.alphaViewer);
+  assert.equal(read.status, 200);
+  assert.equal(read.etag, '"0"');
+  assert.equal(read.json.verified, true);
+  assert.equal(read.json.result.figures.cents.illustrativeTax, '236250000');
+  assert.equal(read.json.result.figures.display.illustrativeTax, '$2,362,500');
+
+  const changed = await edit(id, TOKENS.alphaPreparer, 0, 'api-edit-0001');
+  assert.equal(changed.status, 201);
+  assert.equal(changed.etag, '"1"');
+  assert.equal(changed.json.outcome, 'applied');
+  assert.equal(changed.json.verified, true);
+  assert.equal(changed.json.result.figures.display.taxableIncome, '$11,050,000');
+  assert.equal(changed.json.result.figures.display.illustrativeTax, '$2,320,500');
+
+  const retry = await edit(id, TOKENS.alphaPreparer, 0, 'api-edit-0001');
+  assert.equal(retry.status, 200);
+  assert.equal(retry.json.outcome, 'replayed');
+  assert.equal(retry.json.revision, 1);
+
+  const stale = await edit(id, TOKENS.alphaAdmin, 0, 'api-edit-0002', { adjustmentId: 'tax-dep', cents: '-100000000' });
+  assert.equal(stale.status, 409);
+  assert.deepEqual(stale.json.error, { code: 'conflict', message: stale.json.error.message, currentRevision: 1 });
+
+  const events = await call('GET', `/v1/snapshots/${id}/events`, TOKENS.alphaViewer);
+  assert.deepEqual(events.json.events.map((e: any) => [e.revision, e.oldCents, e.newCents, e.actorKind]), [[1, '-170000000', '-190000000', 'user']]);
+
+  const replay = await call('GET', `/v1/snapshots/${id}/replay`, TOKENS.alphaReviewer);
+  assert.equal(replay.status, 200);
+  assert.deepEqual(replay.json.mismatches, []);
+  assert.equal(replay.json.sourceHashMatches, true);
+});
+
+test('edits must name the revision being edited and carry an idempotency key', async () => {
+  const id = await newAtlas();
+  assert.equal((await edit(id, TOKENS.alphaPreparer, null, 'api-edit-0003')).status, 428);
+  assert.equal((await edit(id, TOKENS.alphaPreparer, 0, null)).status, 400);
+  assert.equal((await edit(id, TOKENS.alphaPreparer, 0, 'bad key!')).status, 400);
+  assert.equal((await call('POST', `/v1/snapshots/${id}/edits`, TOKENS.alphaPreparer, { adjustmentId: 'tax-dep', cents: '1' },
+    { 'if-match': '0', 'idempotency-key': 'api-edit-0004' })).status, 400, 'If-Match must be quoted');
+});
+
+test('money must be integer cents in a string; floats, numbers and huge values are refused', async () => {
+  const id = await newAtlas();
+  for (const [cents, code] of [[-190000000, 'invalid-amount'], ['-1900000.5', 'invalid-amount'], ['1e9', 'invalid-amount'],
+    ['007', 'invalid-amount'], ['10000000000000001', 'amount-out-of-range']] as const) {
+    const response = await edit(id, TOKENS.alphaPreparer, 0, `api-money-${String(cents).replace(/[^0-9a-z]/gi, '')}x`, { adjustmentId: 'tax-dep', cents });
+    assert.equal(response.status, 422, String(cents));
+    assert.equal(response.json.error.code, code);
+  }
+  assert.equal((await edit(id, TOKENS.alphaPreparer, 0, 'api-money-unknown-adj', { adjustmentId: 'nope', cents: '1' })).status, 422);
+  assert.equal((await call('GET', `/v1/snapshots/${id}`, TOKENS.alphaViewer)).json.revision, 0);
+});
+
+test('roles: viewers read only, reviewers audit, preparers and admins edit', async () => {
+  const id = await newAtlas();
+  assert.equal((await edit(id, TOKENS.alphaViewer, 0, 'api-role-0001')).status, 403);
+  assert.equal((await edit(id, TOKENS.alphaReviewer, 0, 'api-role-0002')).status, 403);
+  assert.equal((await call('POST', '/v1/companies', TOKENS.alphaViewer, { name: 'X' })).status, 403);
+  assert.equal((await call('GET', `/v1/snapshots/${id}/replay`, TOKENS.alphaPreparer)).status, 403);
+  assert.equal((await call('GET', `/v1/snapshots/${id}/replay`, TOKENS.alphaReviewer)).status, 200);
+  assert.equal((await edit(id, TOKENS.alphaAdmin, 0, 'api-role-0003')).status, 201);
+});
+
+test('another tenant sees a 404 for every snapshot route, and cannot use their own company in our tenant', async () => {
+  const id = await newAtlas();
+  for (const path of [`/v1/snapshots/${id}`, `/v1/snapshots/${id}/events`, `/v1/snapshots/${id}/replay`]) {
+    assert.equal((await call('GET', path, TOKENS.bravoAdmin)).status, 404, path);
+  }
+  assert.equal((await edit(id, TOKENS.bravoAdmin, 0, 'api-cross-0001')).status, 404);
+  const bravoCompany = (await call('POST', '/v1/companies', TOKENS.bravoAdmin, { name: 'Bravo Co' })).json.id;
+  assert.equal((await call('POST', '/v1/snapshots', TOKENS.alphaPreparer, atlasBody(bravoCompany))).status, 404);
+  assert.equal((await call('GET', `/v1/snapshots/${id}`, TOKENS.alphaViewer)).json.revision, 0);
+});
+
+test('an agent token edits as the named agent acting for its user', async () => {
+  const id = await newAtlas();
+  assert.equal((await edit(id, TOKENS.alphaAgent, 0, 'api-agent-0001')).status, 201);
+  const events = await call('GET', `/v1/snapshots/${id}/events`, TOKENS.alphaViewer);
+  assert.deepEqual([events.json.events[0].actorKind, events.json.events[0].agentName], ['agent', 'ledgerfast-mcp']);
+});
+
+test('malformed requests get clear 4xx errors and never leak internals', async () => {
+  const bad = await call('POST', '/v1/companies', TOKENS.alphaPreparer, '{not json');
+  assert.equal(bad.status, 400);
+  assert.equal(bad.json.error.code, 'invalid-json');
+  const notJson = await fetch(`${base}/v1/companies`, { method: 'POST', headers: { authorization: `Bearer ${TOKENS.alphaPreparer}`, 'content-type': 'text/plain' }, body: 'x' });
+  assert.equal(notJson.status, 415);
+  assert.equal((await call('GET', '/v1/nowhere', TOKENS.alphaViewer)).status, 404);
+  assert.equal((await call('GET', '/v1/snapshots/not-a-uuid', TOKENS.alphaViewer)).status, 404);
+  const tooBig = await call('POST', '/v1/companies', TOKENS.alphaPreparer, { name: 'x'.repeat(40 * 1024 * 1024) });
+  assert.equal(tooBig.status, 413);
+  const invalid = await call('POST', '/v1/snapshots', TOKENS.alphaPreparer, { ...atlasBody(crypto.randomUUID()), periodEnd: '2025-13-45' });
+  assert.equal(invalid.status, 422);
+  assert.doesNotMatch(JSON.stringify(invalid.json), /ledgerfast\.|SELECT|INSERT|stack/i);
+});

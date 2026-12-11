@@ -56,6 +56,8 @@ Assumed inputs also include a $1.4M book depreciation add-back and $150,000 of n
 - `docs/`: pilot, product, multistate and review notes, and [the roadmap](docs/ROADMAP.md) to a professional tool.
 - `ledgerfast/`: the browser prototype, synthetic data and tests. Dependency-free; it stays as the reference demo.
 - `packages/engine/`: the production calculation engine in TypeScript (Phase 0), with `bigint` cents, the independent recheck, revisions and a parity test against the prototype. See [its README](packages/engine/README.md).
+- `packages/db/`: PostgreSQL schema, migrations and tenant-scoped data access. Tenant isolation is enforced by the database (forced row-level security); history is append-only; an audit replay rebuilds every revision. See [its README](packages/db/README.md).
+- `packages/api/`: the HTTP API over the engine and database, with revision checks, idempotent edits and roles. `npm run dev` starts it locally on PGlite with the Atlas demo. See [its README](packages/api/README.md).
 
 Production work (Phase 0) needs Node.js 22.18 or later. From the repository root:
 
@@ -71,7 +73,7 @@ npm test
 npm run typecheck
 ```
 
-`npm install` adds only development tools (TypeScript and Node type definitions); the engine itself has no runtime dependencies. `npm run test:prototype` runs the prototype suite.
+`npm install` adds only development tools: TypeScript, Node type definitions and PGlite (PostgreSQL in WebAssembly, for tests and local development). The engine, database layer and API have no third-party runtime dependencies yet. `npm run dev` starts the local API; `npm run test:prototype` runs the prototype suite.
 
 ## Source files (`ledgerfast/`)
 

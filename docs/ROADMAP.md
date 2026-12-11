@@ -1,6 +1,6 @@
 # LedgeFast roadmap: from prototype to professional tax tool
 
-Status: **Phase 0 started (December 2026).** Estimates are rough planning figures, not commitments.
+Status: **Phase 0 in progress (December 2026): engine, database and API done; sign-on, UI, CI and production adapter next.** Estimates are rough planning figures, not commitments.
 
 A professional tax tool needs three things the prototype does not have:
 
@@ -46,15 +46,28 @@ Rough size: about 5 engineers and 2 tax CPAs for 12–18 months to reach a feder
 ## Phase 0 checklist
 
 - [x] `packages/engine`: TypeScript engine with integer-cent `bigint` money, the incremental edit path, the separately written recheck, versioned results, error codes and the engine tests ported from the prototype, plus a parity test against the prototype engine.
-- [ ] API server (TypeScript) with the engine as the only source of figures, version checks on every write and idempotency keys.
-- [ ] PostgreSQL schema: tenants, users, companies, snapshots, append-only edit events, results keyed by snapshot, rule and engine version plus an input hash.
-- [ ] Tenant isolation with row-level security (`FORCE ROW LEVEL SECURITY`, non-owner app role, tenant set per transaction) and tests that try to cross tenants.
-- [ ] Login with single sign-on (OIDC/SAML) and roles.
-- [ ] Audit-log replay test: the same events reproduce the same outputs.
+- [x] API server (`packages/api`, Node `http`, no framework): the engine is the only source of figures; `If-Match` revision checks and `Idempotency-Key` on every edit; money as integer-cent strings; roles read from the database on every request; responses sent only after the transaction commits; a `verified` flag on every figure set. Dev runner on PGlite (`npm run dev`).
+- [x] PostgreSQL schema (`packages/db`): tenants, users, companies, snapshots, append-only edit events, results keyed by snapshot, rules and engine version plus an input hash, and separate recheck records. History can only be appended in order, even by a compromised application.
+- [x] Tenant isolation with forced row-level security, a non-owner app role, the tenant set per transaction and composite tenant keys; tests try to read, write and point across tenants at the SQL level and through the API.
+- [ ] Login with single sign-on (OIDC/SAML). Roles exist (admin, reviewer, preparer, viewer) and are enforced by the API; today only development tokens authenticate.
+- [x] Audit-log replay: rebuilds every revision from source rows and events and compares every stored figure and fingerprint; tests show tampering is detected.
 - [ ] Recheck run in a worker for large books; “verified” shown only when the verified version equals the displayed version.
 - [ ] React UI shell reusing the prototype’s one-screen layout and trace.
-- [ ] CI running type checks, tests and the benchmark on every change.
+- [ ] CI running type checks, tests and the benchmark on every change, including the database tests against a real PostgreSQL server (not only PGlite) with several connections, to exercise row locking under true concurrency.
+- [ ] Production database adapter (`node-postgres`) and secrets handling; deployment target chosen.
 
 ## What carries over from the prototype
 
 The exact-cent engine, the independent recheck and their tests are the specification for the production engine. The one-screen layout with a trace behind every number is the design to keep. Browser-only storage, hard-coded adjustments and the flat 21% rate are replaced. The prototype in `ledgerfast/` stays as the reference demo until the React app replaces it.
+
+## Agent skills by phase
+
+What helps an AI coding agent on each phase. Checked December 2026 against the skills in this environment, the user's local collections and [Vercel's skills list](https://vercel.com/docs/agent-resources/skills). No skill anywhere covers PostgreSQL security, U.S. tax rules, IRS e-file or SOC 2: those need people (tax CPAs, a security auditor) and primary sources.
+
+| Phase | Skills to use | Where they are |
+| --- | --- | --- |
+| 0 Foundation | `security-review` and `code-review` on every change touching auth, tenants or the database; `data:sql-queries` for SQL | Built into Claude Code / loaded here |
+| UI (Phase 0 shell onward) | `vercel-react-best-practices`, `vercel-composition-patterns`, `web-design-guidelines`, `shadcn-ui`, `react-doctor`; `frontend-design`, `design-lore-industry` (fintech), `design-critique-lore` | Vercel set already in `~/.agents/skills` (not yet visible to Claude Code); design skills loaded here |
+| 4 Review, Agent and MCP | `mcp-builder` for the connector; `ai-ux-lore` for trust and approval design; Vercel `ai-sdk` only if the AI SDK is chosen | Loaded here / Vercel list |
+| Deployment | `deploy-to-vercel`, `vercel-cli` if Vercel hosts the UI; `workflow` for durable background jobs (rechecks, imports) | `~/.agents/skills` / Vercel list |
+| 2, 5, 6 Tax content and e-file | None. Use IRS forms, instructions and MeF schemas as sources, with CPA review | — |

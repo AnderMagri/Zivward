@@ -1,0 +1,297 @@
+/*
+ * LedgeFast HTTP API (Phase 0).
+ *  - Every request runs in one database transaction bound to the caller's tenant; PostgreSQL enforces isolation.
+ *  - Figures come only from @zivward/engine through @zivward/db. Responses say whether they are verified.
+ *  - Money crosses the wire as integer cents in decimal strings, never as JSON numbers.
+ *  - Edits need If-Match (the revision being edited) and Idempotency-Key; a stale revision is a 409, not an overwrite.
+ */
+import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import {
+  applyEdit,
+  createCompany,
+  createSnapshot,
+  DbError,
+  getSnapshot,
+  getUser,
+  listEvents,
+  replaySnapshot,
+  withTenant,
+  type Basis,
+  type SnapshotView,
+  type Sql,
+  type TxOptions,
+  type UserRole,
+} from '@zivward/db';
+import { ENGINE_VERSION, formatUSD, MAX_INPUT_CENTS, RULES_VERSION, type AccountKind, type Figures } from '@zivward/engine';
+import type { Authenticate, Identity } from './auth.ts';
+
+export interface ApiOptions {
+  readonly sql: Sql;
+  readonly authenticate: Authenticate;
+  /** Role to assume per transaction when the connection is not already the app role (PGlite, tests). */
+  readonly dbRole?: TxOptions['role'];
+  /** Largest request body accepted, in bytes. Default 32 MiB (about 300,000 ledger rows). */
+  readonly maxBodyBytes?: number;
+}
+
+class HttpError extends Error {
+  readonly status: number;
+  readonly code: string;
+  readonly extra: Record<string, unknown>;
+  constructor(status: number, code: string, message: string, extra: Record<string, unknown> = {}) {
+    super(message);
+    this.status = status;
+    this.code = code;
+    this.extra = extra;
+  }
+}
+
+const CAN_EDIT: readonly UserRole[] = ['admin', 'preparer'];
+const CAN_AUDIT: readonly UserRole[] = ['admin', 'reviewer'];
+
+// ------------------------------------------------------------------------------------------------ input parsing
+
+const CENTS_TEXT = /^-?(0|[1-9]\d{0,17})$/;
+function cents(value: unknown, what: string): bigint {
+  if (typeof value !== 'string' || !CENTS_TEXT.test(value)) {
+    throw new HttpError(422, 'invalid-amount', `${what} must be integer cents as a string, for example "-190000000".`);
+  }
+  const amount = BigInt(value);
+  if (amount > MAX_INPUT_CENTS || amount < -MAX_INPUT_CENTS) throw new HttpError(422, 'amount-out-of-range', `${what} must be within ±$10 trillion.`);
+  return amount;
+}
+
+function text(value: unknown, what: string, max = 200, min = 1): string {
+  if (typeof value !== 'string' || value.length < min || value.length > max) {
+    throw new HttpError(422, 'invalid-field', `${what} must be text of ${min}–${max} characters.`);
+  }
+  return value;
+}
+
+function list(value: unknown, what: string, max: number): unknown[] {
+  if (!Array.isArray(value) || value.length > max) throw new HttpError(422, 'invalid-field', `${what} must be a list of at most ${max} items.`);
+  return value;
+}
+
+function record(value: unknown, what: string): Record<string, unknown> {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) throw new HttpError(422, 'invalid-field', `${what} must be an object.`);
+  return value as Record<string, unknown>;
+}
+
+async function readJson(request: IncomingMessage, limit: number): Promise<Record<string, unknown>> {
+  const type = request.headers['content-type'] ?? '';
+  if (!/^application\/json(;|$)/i.test(type)) throw new HttpError(415, 'unsupported-media-type', 'Send JSON with Content-Type: application/json.');
+  const declared = Number(request.headers['content-length'] ?? 0);
+  if (declared > limit) throw new HttpError(413, 'body-too-large', 'Request body is too large.');
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of request) {
+    size += (chunk as Buffer).length;
+    if (size > limit) throw new HttpError(413, 'body-too-large', 'Request body is too large.');
+    chunks.push(chunk as Buffer);
+  }
+  try {
+    return record(JSON.parse(Buffer.concat(chunks).toString('utf8')), 'Body');
+  } catch (error) {
+    if (error instanceof HttpError) throw error;
+    throw new HttpError(400, 'invalid-json', 'Body is not valid JSON.');
+  }
+}
+
+// ------------------------------------------------------------------------------------------------ output
+
+const money = (figures: Figures) => ({
+  cents: Object.fromEntries(Object.entries(figures).map(([k, v]) => [k, v.toString()])),
+  display: Object.fromEntries(Object.entries(figures).map(([k, v]) => [k, formatUSD(v)])),
+});
+
+function snapshotBody(view: SnapshotView) {
+  return {
+    id: view.id,
+    companyId: view.companyId,
+    periodEnd: view.periodEnd,
+    basis: view.basis,
+    label: view.label,
+    rateBps: view.rateBps,
+    revision: view.revision,
+    sourceHash: view.sourceHash,
+    createdBy: view.createdBy,
+    createdAt: view.createdAt,
+    adjustments: view.adjustments.map((a) => ({ id: a.id, label: a.label, cents: a.cents.toString(), display: formatUSD(a.cents) })),
+    result: { ...view.result, figures: money(view.result.figures) },
+    check: view.check,
+    // Clients must not present figures as final unless this is true.
+    verified: view.verified,
+  };
+}
+
+function send(response: ServerResponse, status: number, body: unknown, headers: Record<string, string> = {}): void {
+  const payload = JSON.stringify(body, (_k, v: unknown) => (typeof v === 'bigint' ? v.toString() : v));
+  response.writeHead(status, {
+    'content-type': 'application/json; charset=utf-8',
+    'cache-control': 'no-store',
+    'x-content-type-options': 'nosniff',
+    'content-length': Buffer.byteLength(payload).toString(),
+    ...headers,
+  });
+  response.end(payload);
+}
+
+const etag = (revision: number) => `"${revision}"`;
+
+function ifMatchRevision(request: IncomingMessage): number {
+  const header = request.headers['if-match'];
+  if (typeof header !== 'string') throw new HttpError(428, 'revision-required', 'Send If-Match with the revision you are editing, for example If-Match: "3".');
+  const match = /^"(\d{1,9})"$/.exec(header.trim());
+  if (!match) throw new HttpError(400, 'invalid-if-match', 'If-Match must be a quoted revision number, for example "3".');
+  return Number(match[1]);
+}
+
+function idempotencyKey(request: IncomingMessage): string {
+  const header = request.headers['idempotency-key'];
+  if (typeof header !== 'string' || !/^[A-Za-z0-9._:-]{8,200}$/.test(header)) {
+    throw new HttpError(400, 'idempotency-key-required', 'Send an Idempotency-Key header of 8–200 letters, digits, dots, colons, dashes or underscores.');
+  }
+  return header;
+}
+
+// ------------------------------------------------------------------------------------------------ routes
+
+const SNAPSHOT_PATH = /^\/v1\/snapshots\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(?:\/(edits|events|replay))?$/;
+
+function requireRole(role: UserRole, allowed: readonly UserRole[]): void {
+  if (!allowed.includes(role)) throw new HttpError(403, 'forbidden', 'Your role does not allow this action.');
+}
+
+interface Reply {
+  readonly status: number;
+  readonly body: unknown;
+  readonly headers?: Record<string, string>;
+}
+const reply = (status: number, body: unknown, headers?: Record<string, string>): Reply => (headers ? { status, body, headers } : { status, body });
+
+/** Runs one request in one tenant transaction and returns the reply; the caller sends it only after the commit. */
+async function route(options: ApiOptions, identity: Identity, request: IncomingMessage, path: string): Promise<Reply> {
+  const method = request.method ?? 'GET';
+  const limit = options.maxBodyBytes ?? 32 * 1024 * 1024;
+  // Read the body before opening a transaction, so a slow client never holds a database connection.
+  const body = method === 'POST' ? await readJson(request, limit) : {};
+  const snapshotMatch = SNAPSHOT_PATH.exec(path);
+
+  return withTenant(options.sql, identity.tenantId, async (tx): Promise<Reply> => {
+    const user = await getUser(tx, identity.userId);
+    if (!user) throw new HttpError(401, 'unauthenticated', 'Sign in again.');
+
+    if (method === 'POST' && path === '/v1/companies') {
+      requireRole(user.role, CAN_EDIT);
+      const id = await createCompany(tx, { name: text(body.name, 'name') });
+      return reply(201, { id });
+    }
+
+    if (method === 'POST' && path === '/v1/snapshots') {
+      requireRole(user.role, CAN_EDIT);
+      const basis = body.basis;
+      if (basis !== 'accrual' && basis !== 'cash' && basis !== 'tax') throw new HttpError(422, 'invalid-field', 'basis must be accrual, cash or tax.');
+      if (typeof body.rateBps !== 'number') throw new HttpError(422, 'invalid-field', 'rateBps must be a number of basis points.');
+      const view = await createSnapshot(tx, {
+        companyId: text(body.companyId, 'companyId', 36, 36),
+        periodEnd: text(body.periodEnd, 'periodEnd', 10, 10),
+        basis: basis as Basis,
+        label: body.label === undefined ? '' : text(body.label, 'label', 200, 0),
+        rateBps: body.rateBps,
+        createdBy: user.id,
+        accounts: list(body.accounts, 'accounts', 10_000).map((item, i) => {
+          const a = record(item, `accounts[${i}]`);
+          return { id: text(a.id, `accounts[${i}].id`, 64), name: text(a.name, `accounts[${i}].name`, 200, 0), kind: text(a.kind, `accounts[${i}].kind`, 7) as AccountKind };
+        }),
+        rows: list(body.rows, 'rows', 1_000_000).map((item, i) => {
+          const r = record(item, `rows[${i}]`);
+          return { account: text(r.account, `rows[${i}].account`, 64), region: r.region === undefined ? '' : text(r.region, `rows[${i}].region`, 64, 0), cents: cents(r.cents, `rows[${i}].cents`) };
+        }),
+        adjustments: list(body.adjustments, 'adjustments', 1_000).map((item, i) => {
+          const a = record(item, `adjustments[${i}]`);
+          return { id: text(a.id, `adjustments[${i}].id`, 64), label: text(a.label, `adjustments[${i}].label`, 200, 0), cents: cents(a.cents, `adjustments[${i}].cents`) };
+        }),
+      });
+      return reply(201, snapshotBody(view), { etag: etag(view.revision) });
+    }
+
+    if (snapshotMatch) {
+      const [, snapshotId, action] = snapshotMatch as unknown as [string, string, string | undefined];
+      if (method === 'GET' && action === undefined) {
+        const view = await getSnapshot(tx, snapshotId);
+        if (!view) throw new HttpError(404, 'not-found', 'Snapshot not found.');
+        return reply(200, snapshotBody(view), { etag: etag(view.revision) });
+      }
+      if (method === 'GET' && action === 'events') {
+        if (!(await getSnapshot(tx, snapshotId))) throw new HttpError(404, 'not-found', 'Snapshot not found.');
+        const events = await listEvents(tx, snapshotId);
+        return reply(200, { events: events.map((e) => ({ ...e, oldCents: e.oldCents.toString(), newCents: e.newCents.toString() })) });
+      }
+      if (method === 'GET' && action === 'replay') {
+        requireRole(user.role, CAN_AUDIT);
+        return reply(200, await replaySnapshot(tx, snapshotId));
+      }
+      if (method === 'POST' && action === 'edits') {
+        requireRole(user.role, CAN_EDIT);
+        const outcome = await applyEdit(tx, {
+          snapshotId,
+          expectedRevision: ifMatchRevision(request),
+          adjustmentId: text(body.adjustmentId, 'adjustmentId', 64),
+          cents: cents(body.cents, 'cents'),
+          actorId: user.id,
+          actorKind: identity.actorKind,
+          ...(identity.agentName === undefined ? {} : { agentName: identity.agentName }),
+          idempotencyKey: idempotencyKey(request),
+        });
+        const status = outcome.outcome === 'applied' ? 201 : 200;
+        return reply(status, {
+          outcome: outcome.outcome,
+          revision: outcome.revision,
+          result: { ...outcome.result, figures: money(outcome.result.figures) },
+          check: outcome.check,
+          verified: outcome.check?.status === 'matched' && outcome.check.revision === outcome.revision,
+        }, { etag: etag(outcome.revision) });
+      }
+    }
+    throw new HttpError(404, 'not-found', 'No such endpoint.');
+  }, options.dbRole === undefined ? {} : { role: options.dbRole });
+}
+
+const DB_STATUS: Record<DbError['code'], number> = {
+  'not-found': 404,
+  conflict: 409,
+  'invalid-input': 422,
+  'idempotency-key-reused': 422,
+  integrity: 500,
+};
+
+export function createApi(options: ApiOptions): Server {
+  return createServer(async (request, response) => {
+    try {
+      const url = new URL(request.url ?? '/', 'http://localhost');
+      if (request.method === 'GET' && url.pathname === '/v1/health') {
+        return send(response, 200, { ok: true, engineVersion: ENGINE_VERSION, rulesVersion: RULES_VERSION });
+      }
+      const identity = await options.authenticate(request);
+      if (!identity) throw new HttpError(401, 'unauthenticated', 'Send a valid bearer token.');
+      const { status, body, headers } = await route(options, identity, request, url.pathname);
+      send(response, status, body, headers);
+    } catch (error) {
+      if (response.headersSent) return void response.destroy();
+      if (error instanceof HttpError) {
+        return send(response, error.status, { error: { code: error.code, message: error.message, ...error.extra } });
+      }
+      if (error instanceof DbError) {
+        const status = DB_STATUS[error.code];
+        const message = status === 500 ? 'The stored records failed an integrity check. The figures are withheld.' : error.message;
+        return send(response, status, {
+          error: { code: error.code, message, ...(error.currentRevision === undefined ? {} : { currentRevision: error.currentRevision }) },
+        });
+      }
+      // Never echo internal errors (SQL, stack traces) to the client.
+      console.error('Unhandled API error', error);
+      return send(response, 500, { error: { code: 'internal', message: 'Something went wrong. The change was not saved.' } });
+    }
+  });
+}

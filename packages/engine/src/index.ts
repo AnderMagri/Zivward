@@ -4,6 +4,8 @@
  * The tax model is still the prototype's placeholder (three adjustments, one flat rate): not for filing.
  */
 export const ENGINE_VERSION = '0.1.0';
+/** Identifies the tax rules a result was computed with. Today: the prototype's placeholder flat-rate bridge. */
+export const RULES_VERSION = 'demo-flat-rate-1';
 
 export {
   createBook,
