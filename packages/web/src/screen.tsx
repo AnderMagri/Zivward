@@ -3,15 +3,21 @@ import { useEffect, useRef, type RefObject } from 'react';
 import { ApiError } from './api.ts';
 import { hasNavigated, Link } from './router.tsx';
 
-/** Sets the tab title and, after in-app navigation, moves focus to the screen's heading for screen-reader users. */
-export function useScreen(title: string): RefObject<HTMLHeadingElement | null> {
+/**
+ * Sets the tab title and, after in-app navigation, moves focus to the screen's heading for screen-reader users.
+ * `ready` is false while the heading is not rendered yet (its data is loading); focus moves once it appears.
+ */
+export function useScreen(title: string, ready = true): RefObject<HTMLHeadingElement | null> {
   const heading = useRef<HTMLHeadingElement>(null);
+  const focused = useRef(false);
   useEffect(() => {
     document.title = `${title} · LedgeFast`;
   }, [title]);
   useEffect(() => {
+    if (!ready || focused.current) return;
+    focused.current = true;
     if (hasNavigated()) heading.current?.focus();
-  }, []);
+  }, [ready]);
   return heading;
 }
 

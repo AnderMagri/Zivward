@@ -82,7 +82,24 @@ npm run dev
 
 This starts the API on PGlite with the Atlas demo and the review interface. Open http://127.0.0.1:5173 and choose a demo login. Ctrl+C stops both.
 
-The engine, database layer and API have no third-party runtime dependencies. The review interface depends on React and React DOM. Everything else `npm install` adds is a development tool: TypeScript, Vite, Node and React type definitions, and PGlite (PostgreSQL in WebAssembly, for tests and local development). `npm run build` builds the interface into `packages/web/dist`; `npm run test:prototype` runs the prototype suite.
+The browser tests need Chromium. Install it with `npx playwright install chromium`, or set `CHROMIUM_PATH` to an installed Chrome. Then run:
+
+```bash
+npm run test:e2e
+```
+
+CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs on every push to `main` and every pull request:
+- the type check, all unit tests, the prototype tests and the build, on Node 22.18 and 24;
+- the database and API tests on PostgreSQL 18 and 19;
+- both sets of browser tests.
+
+The engine benchmark is reported in the run summary.
+
+The engine, database layer and API have no third-party runtime dependencies. The review interface depends on React and React DOM. Everything else `npm install` adds is a development tool:
+- TypeScript, Vite, and Node and React type definitions;
+- PGlite (PostgreSQL in WebAssembly, for tests and local development);
+- node-postgres (for the tests on a real server);
+- Playwright (for the browser tests). `npm run build` builds the interface into `packages/web/dist`; `npm run test:prototype` runs the prototype suite.
 
 ## Source files (`ledgerfast/`)
 

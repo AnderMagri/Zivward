@@ -18,8 +18,31 @@ import { withTenant, getSnapshot, applyEdit } from '@zivward/db';
 const view = await withTenant(sql, session.tenantId, (tx) => getSnapshot(tx, snapshotId));
 ```
 
-`sql` is any driver that implements the small `Sql` interface. Tests and local development use PGlite through `@zivward/db/pglite`; a production `node-postgres` adapter is a Phase 0 checklist item. Run `bootstrapRoles` once per database as an administrator, then `migrate` as the owner.
+`sql` is any driver that implements the small `Sql` interface:
+
+- `@zivward/db/pglite`: PGlite, for tests and local development.
+- `@zivward/db/pg`: `fromPgPool(pool)` for a node-postgres pool. Each transaction holds one pooled connection from `BEGIN` to `COMMIT`; a connection whose `ROLLBACK` fails is destroyed instead of reused. The package does not depend on `pg`: whoever creates the pool does. CI uses it today; production still needs pool settings, TLS and secrets handling (Phase 0 checklist).
+
+Run `bootstrapRoles` once per database as an administrator, then `migrate` as the owner.
 
 ## Tests
 
-`npm test` runs 21 tests on PGlite (PostgreSQL 19 compiled to WebAssembly, in-process): role and policy checks, cross-tenant reads and writes at the SQL level, attempts to plant or rewrite history, edits, conflicts, idempotent retries, agent attribution, a 23,760-row snapshot, and replay with tampering. PGlite runs one connection, so true parallel row locking still needs a test against a real PostgreSQL server in CI.
+`npm test` runs 34 tests:
+- role and policy checks;
+- cross-tenant reads and writes at the SQL level;
+- attempts to plant or rewrite history;
+- edits, conflicts, idempotent retries and agent attribution;
+- a 23,760-row snapshot;
+- replay with tampering;
+- concurrent edits: eight racing edits, eight simultaneous retries, four editors retrying on conflict, and two tenants interleaved on pooled connections;
+- the node-postgres adapter's transaction handling.
+
+By default the tests run on PGlite (PostgreSQL 19 compiled to WebAssembly, in-process). PGlite has one connection, so concurrent transactions queue there.
+
+To run the same tests on a real server, where they overlap on separate connections:
+
+```bash
+LEDGERFAST_TEST_DATABASE_URL=postgres://postgres:secret@127.0.0.1:5432/postgres npm test --workspace @zivward/db
+```
+
+The URL must name a superuser on a throwaway server. The tests create one `ledgerfast_test_*` database per test, plus the two roles, and drop the databases when they finish. CI runs them on PostgreSQL 18 and 19, and runs the API tests there too.

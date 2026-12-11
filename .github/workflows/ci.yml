@@ -1,0 +1,125 @@
+# Continuous integration: every push to main and every pull request.
+# - checks:   type check, unit tests (PGlite), prototype tests, production build; engine benchmark reported.
+# - postgres: database and API tests on real PostgreSQL servers, with several connections at once.
+# - browser:  the review interface's browser tests (production build) and the prototype's browser test.
+# Actions are pinned to full commit SHAs (tag in the comment). Third-party code runs with read-only permissions.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # npm ci installs the Playwright library; only the browser job downloads a browser.
+  PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+
+jobs:
+  checks:
+    name: Checks (Node ${{ matrix.node }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        # The oldest supported Node (type stripping on by default) and the current LTS line.
+        node: ['22.18.0', '24']
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - run: npm ci
+      - name: Type check
+        run: npm run typecheck
+      - name: Unit tests (engine, database and API on PGlite, web)
+        run: npm test
+      - name: Prototype tests
+        run: npm run test:prototype
+      - name: Build the review interface
+        run: npm run build
+      - name: Engine benchmark (reported, not a pass mark)
+        if: matrix.node == '24'
+        # Fails only if a recheck disagrees with the engine. Timings on a shared runner are for spotting large
+        # regressions; they say nothing about production and are not a comparison with any other product.
+        run: |
+          npm run --silent bench --workspace @zivward/engine > bench.json
+          {
+            echo '### Engine benchmark'
+            echo 'Core engine only, on a shared CI runner: no browser, server, database or network.'
+            echo '```json'
+            cat bench.json
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  postgres:
+    name: Database tests (PostgreSQL ${{ matrix.version }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - version: '18'
+            image: postgres:18.7-alpine@sha256:160c9d77c84f677c94b26bd4756374f9e5a482a2d225b727776e4d8ad864bf58
+          - version: '19'
+            image: postgres:19.0-alpine@sha256:5ff02674c0b20dbb699e58729e56619dec69c9f3f691f303b629c0326f552c89
+    services:
+      postgres:
+        image: ${{ matrix.image }}
+        env:
+          # A throwaway server that exists only for this job.
+          POSTGRES_PASSWORD: ci-only-password
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
+    env:
+      # The tests create a database per test (and the two LedgeFast roles) on this server, as its superuser.
+      LEDGERFAST_TEST_DATABASE_URL: postgres://postgres:ci-only-password@127.0.0.1:5432/postgres
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - name: Database and API tests on PostgreSQL
+        run: npm test --workspace @zivward/db --workspace @zivward/api
+
+  browser:
+    name: Browser tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - name: Install Chromium for Playwright
+        run: npx playwright install --with-deps chromium
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '0'
+      - name: Review interface (production build, in-memory API)
+        run: npm run test:e2e
+      - name: Prototype
+        run: node ledgerfast/browser-test.cjs

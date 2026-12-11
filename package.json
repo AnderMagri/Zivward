@@ -15,10 +15,12 @@
     "dev": "node scripts/dev.ts",
     "dev:api": "npm run dev --workspace @zivward/api",
     "dev:web": "npm run dev --workspace @zivward/web",
-    "build": "npm run build --workspace @zivward/web"
+    "build": "npm run build --workspace @zivward/web",
+    "test:e2e": "npm run test:e2e --workspace @zivward/web"
   },
   "devDependencies": {
     "@types/node": "24.19.5",
+    "playwright": "1.66.0",
     "typescript": "7.0.2"
   }
 }

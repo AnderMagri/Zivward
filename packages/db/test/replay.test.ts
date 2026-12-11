@@ -1,10 +1,9 @@
 /* Phase 0 "done when", part 2: replaying the audit log reproduces every number, and tampering is detected. */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import type { PGlite } from '@electric-sql/pglite';
 import * as atlas from '../../engine/test/fixtures/atlas.ts';
 import { addUser, applyEdit, getSnapshot, replaySnapshot, type Sql } from '../src/index.ts';
-import { asApp, freshDb, tenantWithAtlas } from './helpers.ts';
+import { asApp, freshDb, tenantWithAtlas, type TestDb } from './helpers.ts';
 
 async function editHistory(sql: Sql, t: Awaited<ReturnType<typeof tenantWithAtlas>>, count: number) {
   const reviewer = await asApp(sql, t.tenantId, (tx) => addUser(tx, { email: 'reviewer@alpha.test', displayName: 'Reviewer', role: 'reviewer' }));
@@ -38,36 +37,39 @@ test('a 23,760-row snapshot is stored in chunks and replays exactly', async () =
 });
 
 /** Simulates someone with direct superuser access to the database editing data behind the application's back. */
-async function tamper(pg: PGlite, table: string, statement: string) {
-  await pg.exec(`ALTER TABLE ledgerfast.${table} DISABLE TRIGGER ${table}_append_only;
+async function tamper(db: TestDb, table: string, statement: string) {
+  await db.admin(`ALTER TABLE ledgerfast.${table} DISABLE TRIGGER ${table}_append_only;
     ${statement};
     ALTER TABLE ledgerfast.${table} ENABLE TRIGGER ${table}_append_only;`);
 }
 
 test('replay detects a stored figure changed behind the application', async () => {
-  const { pg, sql } = await freshDb();
+  const db = await freshDb();
+  const { sql } = db;
   const t = await tenantWithAtlas(sql, 'Alpha');
   await editHistory(sql, t, 5);
-  await tamper(pg, 'results', `UPDATE ledgerfast.results SET illustrative_tax = illustrative_tax - 100 WHERE revision = 3`);
+  await tamper(db, 'results', `UPDATE ledgerfast.results SET illustrative_tax = illustrative_tax - 100 WHERE revision = 3`);
   const report = await asApp(sql, t.tenantId, (tx) => replaySnapshot(tx, t.snapshotId));
   assert.deepEqual(report.mismatches.map((m) => [m.revision, m.field]), [[3, 'illustrativeTax']]);
 });
 
 test('replay detects a source row changed behind the application', async () => {
-  const { pg, sql } = await freshDb();
+  const db = await freshDb();
+  const { sql } = db;
   const t = await tenantWithAtlas(sql, 'Alpha');
   await editHistory(sql, t, 2);
-  await tamper(pg, 'ledger_rows', `UPDATE ledgerfast.ledger_rows SET cents = cents + 1 WHERE line = 1`); // line 1 is 1000 Cash
+  await tamper(db, 'ledger_rows', `UPDATE ledgerfast.ledger_rows SET cents = cents + 1 WHERE line = 1`); // line 1 is 1000 Cash
   const report = await asApp(sql, t.tenantId, (tx) => replaySnapshot(tx, t.snapshotId));
   assert.equal(report.sourceHashMatches, false);
   assert.deepEqual([...new Set(report.mismatches.map((m) => m.field))], ['input_hash'], 'a balance-sheet change alters no figure, but the fingerprint catches it');
 });
 
 test('replay reports an audit-log entry changed behind the application instead of failing', async () => {
-  const { pg, sql } = await freshDb();
+  const db = await freshDb();
+  const { sql } = db;
   const t = await tenantWithAtlas(sql, 'Alpha');
   await editHistory(sql, t, 5);
-  await tamper(pg, 'edit_events', `UPDATE ledgerfast.edit_events SET old_cents = old_cents + 1 WHERE revision = 3`);
+  await tamper(db, 'edit_events', `UPDATE ledgerfast.edit_events SET old_cents = old_cents + 1 WHERE revision = 3`);
   const report = await asApp(sql, t.tenantId, (tx) => replaySnapshot(tx, t.snapshotId));
   assert.deepEqual(report.mismatches.map((m) => [m.revision, m.field]), [[3, 'edit_event']]);
 });

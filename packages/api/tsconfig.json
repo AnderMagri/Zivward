@@ -4,5 +4,5 @@
     "types": ["node"],
     "skipLibCheck": true
   },
-  "include": ["src", "test", "dev.ts"]
+  "include": ["src", "test", "dev.ts", "demo-seed.ts"]
 }

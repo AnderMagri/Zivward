@@ -16,7 +16,7 @@ export function Review({ snapshotId }: { readonly snapshotId: string }) {
   const accounts = useSessionApi<{ accounts: readonly AccountTotal[] }>(`${base}/accounts`);
   const [announcement, setAnnouncement] = useState('');
   const title = snapshot.state.status === 'ready' ? snapshot.state.data.companyName : 'Snapshot';
-  const heading = useScreen(title);
+  const heading = useScreen(title, snapshot.state.status === 'ready');
 
   if (snapshot.state.status === 'loading') return <Loading what="snapshot" />;
   if (snapshot.state.status === 'error') return <ErrorPanel error={snapshot.state.error} heading="h1" />;

@@ -157,7 +157,7 @@ tr.editing th, tr.editing td { background: var(--soft); }
 .editor { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; margin-top: 16px; padding-top: 14px; border-top: 1px dashed var(--line); }
 .field { flex: 1; min-width: 220px; }
 .field label { font-size: 12px; font-weight: 700; color: var(--soft-ink); }
-.field input { display: block; width: 100%; border: 1px solid var(--field-line); border-radius: 8px; margin-top: 5px; padding: 9px 10px; min-height: 43px; background: var(--field); color: var(--ink); font-variant-numeric: tabular-nums; }
+.field input { display: block; width: 100%; border: 1px solid var(--field-line); border-radius: 8px; margin-top: 5px; padding: 9px 10px; min-height: 44px; background: var(--field); color: var(--ink); font-variant-numeric: tabular-nums; }
 .field input[aria-invalid="true"] { border-color: var(--danger); }
 .field small { display: block; color: var(--muted); margin-top: 4px; font-size: 12px; }
 .editor-actions { display: flex; gap: 8px; margin-bottom: 22px; }

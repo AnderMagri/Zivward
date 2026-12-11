@@ -16,7 +16,7 @@ This starts the API (http://127.0.0.1:8787) and this interface (http://127.0.0.1
 
 ## Screens
 
-- **Sign in.** Development identities only: admin, preparer, reviewer and the `ledgerfast-mcp` agent. They come from `/dev/identities`, which only the Vite dev server answers (it reads `.data/dev-tokens.json`). A production build has no sign-in yet; single sign-on (OIDC/SAML) replaces this screen.
+- **Sign in.** Development identities only: admin, preparer, reviewer and the `ledgerfast-mcp` agent. They come from `/dev/identities`, which only the Vite dev server answers (it reads `.data/dev-tokens.json`, written by the API's dev runner from `packages/api/demo-seed.ts`). A production build has no sign-in yet; single sign-on (OIDC/SAML) replaces this screen.
 - **Snapshots.** The firm's snapshots, newest period first, with their revision and whether the figures are verified.
 - **Review** (`/snapshots/:id`):
   - headline figures: book income, taxable income and the illustrative tax;
@@ -51,16 +51,21 @@ This starts the API (http://127.0.0.1:8787) and this interface (http://127.0.0.1
 
 ## Tests
 
-`npm test` runs the formatting, role, check-state and route tests in Node. The screens were exercised in a browser against the dev servers:
+`npm test` runs the formatting, role, check-state and route tests in Node.
 
-- preparer edit to revision 1 and the resulting tax;
+`npm run test:e2e` runs the browser tests (`e2e/`) in headless Chromium through Playwright. They test the production build (`vite build`, then `vite preview`) against an in-process API on an in-memory database seeded with the demo firm:
+
+- the build serves no demo logins;
+- a preparer's edit: figures, recheck, audit log, announcement and focus;
 - invalid and unchanged amounts;
 - a conflicting edit, then loading the latest figures and saving;
-- reviewer without Edit buttons, and the audit replay;
-- expired token and unknown snapshot;
-- contrast in both themes, and the layout at 375 px.
+- a reviewer without Edit buttons, and the audit replay;
+- the AI agent named in the header and the audit log;
+- an expired session and an unknown snapshot;
+- WCAG AA contrast in light and dark;
+- the phone layout at 375 and 320 px.
 
-There is no automated browser test yet (Playwright is not installed).
+Install Chromium once with `npx playwright install chromium`, or set `CHROMIUM_PATH` to an installed Chrome. CI runs these tests on every change. They are headless only: not a real phone, screen reader or network.
 
 ## Not yet
 
