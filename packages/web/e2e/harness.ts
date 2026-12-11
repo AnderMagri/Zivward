@@ -86,12 +86,37 @@ export async function startStack(): Promise<Stack> {
   });
 }
 
+export interface DemoSite {
+  readonly base: string;
+  stop(): Promise<void>;
+}
+
+/** The in-browser demo build (vite build --mode demo, served by vite preview): no API process, no database outside the page. */
+export async function startDemoSite(): Promise<DemoSite> {
+  await build({ root: ROOT, mode: 'demo', logLevel: 'error' });
+  const web = await preview({ root: ROOT, mode: 'demo', logLevel: 'warn', preview: { port: await freePort(), strictPort: true } });
+  const executablePath = process.env.CHROMIUM_PATH;
+  browser ??= await chromium.launch({ headless: true, ...(executablePath ? { executablePath } : {}) });
+  return {
+    base: web.resolvedUrls!.local[0]!.replace(/\/$/, ''),
+    async stop() {
+      await browser?.close();
+      browser = undefined;
+      await web.close();
+    },
+  };
+}
+
 const problems = new WeakMap<Page, string[]>();
 
 /** A fresh tab with its own sessionStorage. Close it with `close`, which fails the test on any script error. */
 export async function open(options: BrowserContextOptions = {}): Promise<Page> {
   const context = await browser!.newContext({ viewport: { width: 1280, height: 900 }, acceptDownloads: true, ...options });
-  const page = await context.newPage();
+  return watch(await context.newPage());
+}
+
+/** Records the page's script errors for `close`. For a second tab in the same browser profile: watch(await context.newPage()). */
+export function watch(page: Page): Page {
   page.setDefaultTimeout(10_000);
   const seen: string[] = [];
   problems.set(page, seen);

@@ -5,7 +5,9 @@
   "description": "LedgeFast HTTP API: the engine is the only source of figures, the database enforces tenant isolation.",
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./browser": "./src/browser.ts",
+    "./local-firm": "./local-firm.ts"
   },
   "scripts": {
     "test": "node --test \"test/**/*.test.ts\"",

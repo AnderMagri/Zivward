@@ -9,6 +9,16 @@
     "./pglite": "./src/pglite.ts",
     "./pg": "./src/pg.ts"
   },
+  "imports": {
+    "#crypto": {
+      "browser": "./src/crypto.browser.ts",
+      "default": "./src/crypto.node.ts"
+    },
+    "#migrations": {
+      "browser": "./src/migrations.browser.ts",
+      "default": "./src/migrations.node.ts"
+    }
+  },
   "scripts": {
     "test": "node --test \"test/**/*.test.ts\""
   },

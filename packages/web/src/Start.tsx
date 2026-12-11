@@ -1,6 +1,7 @@
 /* Opens the local test without a sign-in: the API's dev runner seeds one local user, and this screen picks up its
    token from /dev/identities (served only by the Vite dev server). Logins and access control come after the test. */
 import { useEffect, useState } from 'react';
+import { DEMO } from './mode.ts';
 import { TopBar } from './TopBar.tsx';
 
 interface LocalIdentity { readonly token: string }
@@ -42,7 +43,7 @@ export function Start({ ended, onStart }: { readonly ended: boolean; readonly on
       <TopBar />
       <main id="main" className="wrap">
         <section className="panel start" aria-labelledby="start-title">
-          <p className="eyebrow">LOCAL TEST</p>
+          <p className="eyebrow">{DEMO ? 'DEMO' : 'LOCAL TEST'}</p>
           <h1 id="start-title">LedgeFast</h1>
           {load.status === 'loading' ? (
             <p className="panel-copy" role="status">
@@ -52,7 +53,7 @@ export function Start({ ended, onStart }: { readonly ended: boolean; readonly on
           {load.status === 'ready' ? (
             <>
               <p className="notice" role="status">
-                The local app restarted or its data was reset.
+                {DEMO ? 'The demo data was reset.' : 'The local app restarted or its data was reset.'}
               </p>
               <button className="primary" type="button" onClick={() => onStart(load.token)}>
                 Continue

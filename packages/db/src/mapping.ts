@@ -3,7 +3,7 @@
  * starts from it. Every function expects a transaction opened by `withTenant`. Which lines exist and which
  * accounts they take comes from the engine's catalogue; the database keeps the history append-only and in order.
  */
-import { createHash } from 'node:crypto';
+import { sha256Hex } from '#crypto';
 import { buildForm, FORM_1120_2025, mappingProblem, suggestLine, type FormResult } from '@zivward/engine';
 import { DbError } from './errors.ts';
 import { accountTotals, getSnapshot, type AccountTotal, type SnapshotView } from './repo.ts';
@@ -133,7 +133,7 @@ export async function applyMappingChanges(tx: Sql, input: MappingChangeInput): P
   const current = await getMapping(tx, companyId);
 
   // The request's fingerprint: its changes in account order. A retry carries the same request.
-  const requestHash = createHash('sha256').update(JSON.stringify([...wanted].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))), 'utf8').digest('hex');
+  const requestHash = sha256Hex(JSON.stringify([...wanted].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))));
   const earlier = await tx.query<{ revision: number; request_hash: string }>(
     'SELECT revision, request_hash FROM ledgerfast.mapping_revisions WHERE company_id = $1 AND idempotency_key = $2',
     [companyId, input.idempotencyKey],

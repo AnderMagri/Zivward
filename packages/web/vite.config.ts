@@ -1,8 +1,11 @@
 /* Vite config for the LedgeFast review interface.
    Development: /v1 is proxied to the local API (npm run dev at the repository root starts both).
    /dev/identities hands the app the local user's development token, written by the API's dev runner; it exists only
-   in `vite` (dev server), never in a production build. Single sign-on comes after the accuracy test. */
+   in `vite` (dev server), never in a production build. Single sign-on comes after the accuracy test.
+   Demo (--mode demo): the API and the database run in the page itself (src/demo/), so there is no proxy and no
+   /dev/identities; the build goes to dist-demo/, a static site, with the files of test-files/ at its root to download. */
 import { readFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
 import react from '@vitejs/plugin-react';
 import { defineConfig, type Plugin } from 'vite';
 
@@ -36,9 +39,16 @@ function devIdentities(): Plugin {
   };
 }
 
-export default defineConfig({
-  plugins: [react(), devIdentities()],
-  server: { host: '127.0.0.1', port: PORT, strictPort: true, proxy: { '/v1': API } },
-  preview: { host: '127.0.0.1', port: 4173, strictPort: true, proxy: { '/v1': API } },
-  build: { target: 'es2022', sourcemap: true },
+export default defineConfig(({ mode }) => {
+  const demo = mode === 'demo';
+  const proxy = demo ? {} : { proxy: { '/v1': API } };
+  return {
+    plugins: demo ? [react()] : [react(), devIdentities()],
+    publicDir: demo ? fileURLToPath(new URL('../../test-files', import.meta.url)) : false,
+    // PGlite (demo only) loads its WebAssembly and data files by URL; pre-bundling it would break those URLs.
+    optimizeDeps: { exclude: ['@electric-sql/pglite'] },
+    server: { host: '127.0.0.1', port: PORT, strictPort: true, ...proxy },
+    preview: { host: '127.0.0.1', port: 4173, strictPort: true, ...proxy },
+    build: { target: 'es2022', sourcemap: true, outDir: demo ? 'dist-demo' : 'dist' },
+  };
 });

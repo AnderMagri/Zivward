@@ -50,6 +50,8 @@ jobs:
         run: npm run test:prototype
       - name: Build the review interface
         run: npm run build
+      - name: Build the in-browser demo (what Vercel publishes)
+        run: npm run build:demo
       - name: Engine benchmark (reported, not a pass mark)
         if: matrix.node == '24'
         # Fails only if a recheck disagrees with the engine. Timings on a shared runner are for spotting large

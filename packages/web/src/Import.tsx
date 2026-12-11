@@ -19,7 +19,9 @@ import {
 } from '@zivward/engine';
 import sheetJsUrl from '../../../ledgerfast/vendor/xlsx.mini.min.js?url';
 import { ApiError, request, type CompanySummary, type Snapshot } from './api.ts';
+import { HARBOR_LANE, type Preset } from './demo/sample.ts';
 import { formatPeriod, readAmount } from './format.ts';
+import { DEMO } from './mode.ts';
 import { navigate, snapshotPath } from './router.tsx';
 import { useScreen } from './screen.tsx';
 import { useSession, useSessionApi } from './session.tsx';
@@ -45,7 +47,8 @@ const FIGURE_ROWS: readonly { readonly name: keyof Figures; readonly label: stri
   { name: 'illustrativeTax', label: 'Illustrative federal tax (21%)' },
 ];
 
-type Loaded = LoadedFile & { readonly workbook: Workbook | null };
+/** `preset`: details to fill in, for the demo's sample file. */
+type Loaded = LoadedFile & { readonly workbook: Workbook | null; readonly preset?: Preset };
 
 export function Import() {
   const heading = useScreen('Import a trial balance');
@@ -58,13 +61,16 @@ export function Import() {
   function choose(event: ChangeEvent<HTMLInputElement>) {
     const chosen = event.target.files?.[0];
     event.target.value = ''; // so choosing the same file again, after fixing it, reads it again
-    if (chosen === undefined) return;
+    if (chosen !== undefined) read(chosen);
+  }
+
+  function read(chosen: File, preset?: Preset) {
     setFileError(null);
     startReading(async () => {
       try {
         const loaded = await loadFile(chosen, sheetJsUrl);
         startReading(() => {
-          setFile(loaded);
+          setFile(preset === undefined ? loaded : { ...loaded, preset });
           setLoads((n) => n + 1);
         });
       } catch (error) {
@@ -107,8 +113,48 @@ export function Import() {
         <div className="field file-field">
           <label htmlFor="tb-file">Trial balance (.csv or .xlsx, up to 8 MB)</label>
           <input id="tb-file" type="file" accept=".csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onChange={choose} aria-describedby="tb-file-help" />
-          <small id="tb-file-help">The file is read in this browser. It is sent to the local LedgeFast server only when you create the snapshot.</small>
+          <small id="tb-file-help">
+            {DEMO
+              ? 'The file is read in this browser and saved here when you create the snapshot. It is never uploaded.'
+              : 'The file is read in this browser. It is sent to the local LedgeFast server only when you create the snapshot.'}
+          </small>
         </div>
+        {DEMO ? (
+          <div className="sample">
+            <p>
+              No trial balance to hand? Try Harbor Lane Supply Co., a made-up distributor with 48 accounts. Its details are filled in from its
+              answer key, which expects taxable income of {HARBOR_LANE.expected.taxableIncome} and illustrative tax of {HARBOR_LANE.expected.tax}.
+            </p>
+            <button
+              className="quiet"
+              type="button"
+              disabled={reading}
+              onClick={() => read(new File([HARBOR_LANE.csv], HARBOR_LANE.fileName, { type: 'text/csv' }), HARBOR_LANE.preset)}
+            >
+              Use the Harbor Lane sample
+            </button>
+            <small>
+              Or download it and choose it above:{' '}
+              <a href={HARBOR_LANE.files.csv} download>
+                CSV
+              </a>{' '}
+              ·{' '}
+              <a href={HARBOR_LANE.files.xlsx} download>
+                Excel
+              </a>
+              . Three copies with one mistake each, which must be refused:{' '}
+              {HARBOR_LANE.files.refused.map(({ href, label }, i) => (
+                <span key={href}>
+                  {i > 0 ? ' · ' : null}
+                  <a href={href} download>
+                    {label}
+                  </a>
+                </span>
+              ))}
+              .
+            </small>
+          </div>
+        ) : null}
         {reading ? <p className="panel-copy" role="status">Reading the file…</p> : null}
         {fileError === null ? null : (
           <p className="error" role="alert">
@@ -138,7 +184,7 @@ function ReadFile({ file }: { readonly file: Loaded }) {
   const read = useMemo(() => readTrialBalance(file.grid), [file.grid]);
   const where = file.sheet === null ? file.fileName : `${file.fileName}, sheet ${file.sheet}`;
   if (!read.ok) return <Problems where={where} problems={read.problems} />;
-  return <Review where={where} fileName={file.fileName} tb={read.trialBalance} />;
+  return <Review where={where} fileName={file.fileName} tb={read.trialBalance} preset={file.preset} />;
 }
 
 function Problems({ where, problems }: { readonly where: string; readonly problems: readonly Problem[] }) {
@@ -185,17 +231,17 @@ function readBridge(bridge: FormState['bridge']): { readonly cents: Record<Bridg
   return { cents: Object.keys(errors).length === 0 ? cents : null, errors };
 }
 
-function Review({ where, fileName, tb }: { readonly where: string; readonly fileName: string; readonly tb: TrialBalance }) {
+function Review({ where, fileName, tb, preset }: { readonly where: string; readonly fileName: string; readonly tb: TrialBalance; readonly preset?: Preset | undefined }) {
   const { token, expire } = useSession();
   const [chosen, setChosen] = useState<ReadonlyMap<string, AccountKind>>(() => new Map());
   const companies = useSessionApi<{ companies: readonly CompanySummary[] }>('/v1/companies');
   const known = companies.state.status === 'ready' ? companies.state.data.companies : [];
   const [form, setForm] = useState<FormState>({
     companyId: '',
-    company: '',
-    periodEnd: '',
+    company: preset?.company ?? '',
+    periodEnd: preset?.periodEnd ?? '',
     label: fileName.replace(/\.(csv|xlsx|txt)$/i, ''),
-    bridge: { 'book-dep': '', 'tax-dep': '', 'non-deduct': '' },
+    bridge: preset?.bridge ?? { 'book-dep': '', 'tax-dep': '', 'non-deduct': '' },
   });
   const [submitted, setSubmitted] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -254,7 +300,7 @@ function Review({ where, fileName, tb }: { readonly where: string; readonly file
       } catch (error) {
         startSaving(() => {
           if (error instanceof ApiError && error.status === 401) return expire();
-          setSaveError(error instanceof ApiError ? error.message : 'The local server could not be reached. Check that LedgeFast is running, then try again.');
+          setSaveError(error instanceof ApiError ? error.message : DEMO ? 'The snapshot could not be saved in this browser. Try again.' : 'The local server could not be reached. Check that LedgeFast is running, then try again.');
         });
       }
     });
@@ -424,8 +470,8 @@ function Review({ where, fileName, tb }: { readonly where: string; readonly file
               </tbody>
             </table>
             <p className="panel-copy">
-              {preview.matched ? 'The independent recheck matched these figures.' : 'The independent recheck did not match. Do not use these figures.'} The server
-              computes them again when the snapshot is saved.
+              {preview.matched ? 'The independent recheck matched these figures.' : 'The independent recheck did not match. Do not use these figures.'}{' '}
+              {DEMO ? 'They are computed again when the snapshot is saved.' : 'The server computes them again when the snapshot is saved.'}
             </p>
           </>
         )}

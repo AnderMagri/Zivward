@@ -20,6 +20,10 @@ Phase 1 adds the federal Form 1120 (2025). On a saved snapshot, **Map accounts**
 
 See [the Form 1120 mapping guide](docs/FORM-1120-MAPPING.md). [`test-files/`](test-files/README.md) has a sample trial balance with every expected figure worked out by hand.
 
+## Try the demo in a browser
+
+The same app also runs as a static website, for example on Vercel. The API and PostgreSQL run inside the visitor's browser, and the data stays in that browser. There is no login. A **Use the Harbor Lane sample** button imports the sample in one click. Run `npm run build:demo` to build it. See [the demo guide](docs/DEMO.md) for the limits and how to publish it.
+
 ## Open the prototype
 
 Open [ledgerfast/index.html](ledgerfast/index.html) in a modern browser. No server, npm install, internet or sign-in is needed.
@@ -68,7 +72,7 @@ Assumed inputs also include a $1.4M book depreciation add-back and $150,000 of n
 - `ledgerfast/`: the browser prototype, synthetic data and tests. Dependency-free; it stays as the reference demo.
 - `packages/engine/`: the production calculation engine in TypeScript, with `bigint` cents, the independent recheck, revisions, the exact trial-balance reader, the Form 1120 lines and mapping, and the accuracy tests. See [its README](packages/engine/README.md).
 - `packages/db/`: PostgreSQL schema, migrations and tenant-scoped data access. Tenant isolation is enforced by the database (forced row-level security); history is append-only; an audit replay rebuilds every revision. See [its README](packages/db/README.md).
-- `packages/api/`: the HTTP API over the engine and database, with revision checks, idempotent edits and roles. See [its README](packages/api/README.md).
+- `packages/api/`: the HTTP API over the engine and database, with revision checks, idempotent edits and roles. The request handler does not depend on Node, so the in-browser demo uses it too. See [its README](packages/api/README.md).
 - `packages/web/`: the review interface (Vite and React 19) over the API: trial-balance import, snapshot list, bridge, calculation trail, audit log, replay, trial balance, the reconciliation workbook, and the Form 1120 mapping and form. See [its README](packages/web/README.md).
 - `test-files/`: the Harbor Lane sample trial balance (CSV and Excel), files that must be refused, and the expected figures and form lines.
 
@@ -101,7 +105,7 @@ npm run test:e2e
 ```
 
 CI ([`.github/workflows/ci.yml`](.github/workflows/ci.yml)) runs on every push to `main` and every pull request:
-- the type check, all unit tests, the prototype tests and the build, on Node 22.18 and 24;
+- the type check, all unit tests, the prototype tests, the build and the demo build, on Node 22.18 and 24;
 - the database and API tests on PostgreSQL 18 and 19, only when started by hand (Actions → CI → Run workflow) until multi-company use is needed;
 - both sets of browser tests.
 
@@ -109,7 +113,7 @@ The engine benchmark is reported in the run summary.
 
 The engine, database layer and API have no third-party runtime dependencies. The review interface depends on React and React DOM. Everything else `npm install` adds is a development tool:
 - TypeScript, Vite, and Node and React type definitions;
-- PGlite (PostgreSQL in WebAssembly, for tests and local development);
+- PGlite (PostgreSQL in WebAssembly, for tests and local development). The in-browser demo also ships it to the browser;
 - node-postgres (for the tests on a real server);
 - Playwright (for the browser tests). `npm run build` builds the interface into `packages/web/dist`; `npm run test:prototype` runs the prototype suite.
 

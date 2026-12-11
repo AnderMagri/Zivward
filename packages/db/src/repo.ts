@@ -2,7 +2,7 @@
  * Tenant-scoped data access. Every function here expects a transaction opened by `withTenant`, so row-level
  * security limits it to one tenant. Figures come only from @zivward/engine; this layer stores and replays them.
  */
-import { randomUUID } from 'node:crypto';
+import { randomUuid } from '#crypto';
 import {
   createBook,
   ENGINE_VERSION,
@@ -164,7 +164,7 @@ export async function createTenant(
   input: { readonly name: string; readonly admin: { readonly email: string; readonly displayName: string } },
   options: TxOptions = {},
 ): Promise<{ tenantId: string; adminUserId: string }> {
-  const tenantId = randomUUID();
+  const tenantId = randomUuid();
   return withTenant(
     sql,
     tenantId,

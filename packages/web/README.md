@@ -14,6 +14,14 @@ This starts the API (http://127.0.0.1:8787) and this interface (http://127.0.0.1
 
 `npm run build` writes a static build to `dist/`. `npm run preview` serves that build and also forwards `/v1` to the API.
 
+## The in-browser demo
+
+`npm run build:demo` writes the demo to `dist-demo/`. It is a static site in which the API and PostgreSQL (PGlite) run in the page and keep their data in the browser. `npm run preview:demo` serves it and `npm run dev:demo` runs it with the dev server. In demo mode the app also shows:
+- a notice under the header, with **Reset demo data**;
+- **Use the Harbor Lane sample** on the import screen, and links to the files in `test-files/`.
+
+The normal build leaves all of this out. See [the demo guide](../../docs/DEMO.md).
+
 ## Screens
 
 - **Start.** No login during the accuracy test. The app takes the local user's token from `/dev/identities`, which only the Vite dev server answers: it reads `.data/dev-tokens.json`, written by the API's dev runner from `packages/api/demo-seed.ts`. Without the dev runner, the screen says how to start it. Single sign-on (OIDC/SAML) comes after the test.
@@ -61,6 +69,13 @@ This starts the API (http://127.0.0.1:8787) and this interface (http://127.0.0.1
 - `src/sheet.ts`: from a chosen file to the reader's cell grid; checks an `.xlsx` container (no macros, no encryption, size limits) before SheetJS opens it.
 - `src/reconcile.ts`: the reconciliation workbook (cells and formulas), with the Form 1120 lines when the form is ready; pure apart from the SheetJS writer passed in.
 - `src/Download.tsx`: the download button on the review and form screens.
+- `src/mode.ts`: `DEMO`, true only in the demo build.
+- `src/demo/`: the demo only.
+  - `backend.ts`: PGlite in IndexedDB, the migrations, the seed and the in-page API.
+  - `DemoBoot.tsx`: the start screen while the database starts, or while another tab has it.
+  - `DemoNote.tsx`: the notice and the reset.
+  - `store.ts`: deleting the demo data.
+  - `sample.ts`: the Harbor Lane sample and its details.
 - `src/App.tsx`, `src/Start.tsx`, `src/SnapshotList.tsx`, `src/Import.tsx`, `src/Review.tsx`, `src/Bridge.tsx`, `src/Form1120.tsx`: the screens.
 - `src/styles.css`: the prototype's design tokens and layout, ported.
 
@@ -91,6 +106,14 @@ This starts the API (http://127.0.0.1:8787) and this interface (http://127.0.0.1
 - the next period of the same company starting fully mapped;
 - contrast in light and dark, and phones at 375 and 320 px.
 
+`demo.test.ts` builds the demo (`vite build --mode demo`) and covers:
+- no API request leaving the page;
+- the Harbor Lane sample from one click to the form and an ALL MATCH workbook;
+- the data kept across a reload;
+- a second tab waiting for the first;
+- the reset;
+- contrast, and the notice on a phone.
+
 `import.test.ts` covers:
 - a CSV with cents in every line, from file to saved snapshot, every figure equal to the hand-computed value;
 - the downloaded reconciliation workbook calculated to ALL MATCH;
@@ -103,5 +126,5 @@ Install Chromium once with `npx playwright install chromium`, or set `CHROMIUM_P
 ## Not yet
 
 - Single sign-on (after the accuracy test).
-- A Content Security Policy and other security headers for the static build.
+- A Content Security Policy for the static builds. The demo's `vercel.json` sets the other security headers.
 - Paging past 200 snapshots: the list says when it is truncated.

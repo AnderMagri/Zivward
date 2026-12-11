@@ -1,6 +1,4 @@
-import { createHash } from 'node:crypto';
-
-const sha256 = (text: string) => createHash('sha256').update(text, 'utf8').digest('hex');
+import { sha256Hex as sha256 } from '#crypto';
 /** JSON with bigints as decimal strings; arrays keep their order, so callers sort where order is not meaningful. */
 const canonical = (value: unknown) => JSON.stringify(value, (_key, v: unknown) => (typeof v === 'bigint' ? v.toString() : v));
 

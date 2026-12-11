@@ -26,9 +26,13 @@ const view = await withTenant(sql, session.tenantId, (tx) => getSnapshot(tx, sna
 
 Run `bootstrapRoles` once per database as an administrator, then `migrate` as the owner.
 
+The package also runs in a browser (the in-browser demo, on PGlite). Two imports pick their code by condition (`imports` in `package.json`):
+- `#crypto`: SHA-256 and UUIDs. Node uses `node:crypto`; the browser uses `src/sha256.ts`, which a test compares with `node:crypto`.
+- `#migrations`: the SQL files. Node reads them from `migrations/`; the browser build bundles the same files.
+
 ## Tests
 
-`npm test` runs 45 tests:
+`npm test` runs 46 tests:
 - role and policy checks;
 - the form mapping: revisions, conflicts, idempotent retries, validation, carry-forward, append-only history and tenant isolation;
 - cross-tenant reads and writes at the SQL level;
@@ -37,7 +41,8 @@ Run `bootstrapRoles` once per database as an administrator, then `migrate` as th
 - a 23,760-row snapshot;
 - replay with tampering;
 - concurrent edits: eight racing edits, eight simultaneous retries, four editors retrying on conflict, and two tenants interleaved on pooled connections;
-- the node-postgres adapter's transaction handling.
+- the node-postgres adapter's transaction handling;
+- the browser's SHA-256 against `node:crypto`.
 
 By default the tests run on PGlite (PostgreSQL 19 compiled to WebAssembly, in-process). PGlite has one connection, so concurrent transactions queue there.
 

@@ -16,6 +16,8 @@
     "dev:api": "npm run dev --workspace @zivward/api",
     "dev:web": "npm run dev --workspace @zivward/web",
     "build": "npm run build --workspace @zivward/web",
+    "dev:demo": "npm run dev:demo --workspace @zivward/web",
+    "build:demo": "npm run build:demo --workspace @zivward/web",
     "test:e2e": "npm run test:e2e --workspace @zivward/web"
   },
   "devDependencies": {

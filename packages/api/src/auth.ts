@@ -1,26 +1,7 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
-import type { IncomingMessage } from 'node:http';
+import { bearerToken, type Authenticate, type Identity } from './identity.ts';
 
-/**
- * Who is calling. The tenant comes only from here, never from the URL or body. The user's role is not part of
- * the identity: the server reads it from the database on every request, so a role change applies immediately.
- */
-export interface Identity {
-  readonly tenantId: string;
-  readonly userId: string;
-  readonly actorKind: 'user' | 'agent';
-  /** Set when an agent (for example the MCP connector) acts for userId. */
-  readonly agentName?: string;
-}
-
-export type Authenticate = (request: IncomingMessage) => Promise<Identity | null>;
-
-export function bearerToken(request: IncomingMessage): string | null {
-  const header = request.headers.authorization;
-  if (typeof header !== 'string') return null;
-  const match = /^Bearer ([A-Za-z0-9._~+/=-]{16,512})$/.exec(header);
-  return match ? match[1]! : null;
-}
+export { bearerToken, type Authenticate, type Identity, type RequestHeaders } from './identity.ts';
 
 const digest = (token: string) => createHash('sha256').update(token, 'utf8').digest();
 

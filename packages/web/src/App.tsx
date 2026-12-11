@@ -1,7 +1,9 @@
 import { useCallback, useMemo, useState } from 'react';
 import type { Me } from './api.ts';
 import { Form1120 } from './Form1120.tsx';
+import { DemoNote } from './demo/DemoNote.tsx';
 import { Import } from './Import.tsx';
+import { DEMO } from './mode.ts';
 import { Review } from './Review.tsx';
 import { matchRoute, navigate, usePath } from './router.tsx';
 import { ErrorPanel, Loading } from './screen.tsx';
@@ -43,6 +45,7 @@ function Workspace({ token, onEnd }: { readonly token: string; readonly onEnd: (
         Skip to content
       </a>
       <TopBar />
+      {DEMO ? <DemoNote /> : null}
       <main id="main" className="wrap">
         {me.state.status === 'loading' ? <Loading what="LedgeFast" /> : null}
         {me.state.status === 'error' ? <ErrorPanel error={me.state.error} heading="h1" /> : null}
@@ -53,7 +56,8 @@ function Workspace({ token, onEnd }: { readonly token: string; readonly onEnd: (
         )}
       </main>
       <footer className="wrap">
-        LedgeFast <span aria-hidden="true">·</span> An illustrative flat-rate model (21%). Not tax advice or a filing. Your data stays on this computer.
+        LedgeFast <span aria-hidden="true">·</span> An illustrative flat-rate model (21%). Not tax advice or a filing.{' '}
+        {DEMO ? 'This demo keeps your data in this browser only.' : 'Your data stays on this computer.'}
       </footer>
     </>
   );

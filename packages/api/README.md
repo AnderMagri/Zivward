@@ -2,6 +2,8 @@
 
 The LedgeFast HTTP API (Phase 0, and the Form 1120 mapping from Phase 1). Node's built-in `http` server; no web framework.
 
+The requests are answered by `handleRequest` in `src/handler.ts`, which does not depend on Node. `src/server.ts` serves it over Node's `http` server (`createApi`). The in-browser demo calls it directly through `@zivward/api/browser`, which leaves out the development tokens (`src/auth.ts`, which need `node:crypto`). `local-firm.ts` creates the local test firm without Node; `demo-seed.ts` wraps it for the dev runner and the browser tests.
+
 ## Rules
 
 - The tenant comes only from the caller's identity, never from the URL or body. Each request runs in one database transaction bound to that tenant, and the response is sent only after it commits.
